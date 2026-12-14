@@ -1,0 +1,2 @@
+terminal_id,part_no,tag,sap_no,mpn,maker,local_or_imported,mpn_norm,description,supplier,type,gender,plating,sealed,carrier_strip,notes
+T01,AB-0XXXX,XXXX,1000XXXX,EXAMPLE-123,Example Maker,Imported,EXAMPLE123,,,,,,,,fake row: real file is data/terminals.csv (git-ignored)

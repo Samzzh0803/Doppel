@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Doppel</title>
+<!-- Phase-1 phone UI. Layout and wording follow the team's prototype ("Terminal identification app prototype"),
+     wired to the real API in app/main.py. Advisory mode: never says "Match" without a fitted threshold. -->
+<style>
+  :root{
+    --bg:#0b0d11; --surface:#15181e; --surface2:#1d2129; --border:#2f3540;
+    --text:#e8eaed; --muted:#aab1bd; --primary:#6ea2ff; --primaryText:#0a1426;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+  body{display:flex;align-items:center;justify-content:center;min-height:100vh}
+  .phone{width:390px;height:844px;max-height:calc(100vh - 32px);background:var(--surface);
+    border:10px solid #000;border-radius:44px;box-shadow:0 0 0 1px #2a2f38,0 20px 60px rgba(0,0,0,.6);
+    display:flex;flex-direction:column;overflow:hidden;position:relative}
+  @media (max-width:500px){
+    body{display:block}
+    .phone{width:100%;height:100vh;height:100dvh;max-height:none;border:0;border-radius:0;box-shadow:none;
+      padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+  }
+  header{display:flex;align-items:center;gap:8px;padding:14px 12px 12px;border-bottom:1px solid var(--border);background:var(--surface2)}
+  .iconbtn{width:44px;height:44px;flex:none;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--text);
+    display:flex;align-items:center;justify-content:center;cursor:pointer}
+  button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+  .htext{flex:1;min-width:0}
+  .node{font-size:12px;color:var(--muted)}
+  .title{font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pill{font-size:11px;font-weight:600;color:var(--text);background:#262b34;border:1px solid #444b57;border-radius:999px;padding:3px 8px;white-space:nowrap}
+  main{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+  main:focus{outline:none}
+  p{margin:0;font-size:15px;line-height:1.5}
+  .small{font-size:13px;color:var(--muted)}
+  .h2{font-size:18px;font-weight:700}
+  .h3{font-size:15px;font-weight:700}
+  .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;padding:0 16px;border-radius:12px;
+    font-size:16px;font-weight:600;cursor:pointer;border:1px solid var(--primary);background:var(--primary);color:var(--primaryText);font-family:inherit;text-align:center}
+  .btn.sec{background:transparent;color:var(--text);border-color:#596171}
+  .btn.slim{min-height:44px;font-size:15px}
+  .btn[disabled]{background:#262a31;color:#8a919c;border:1px dashed #555c68;cursor:not-allowed}
+  .ph{background:#2a2e36;border:1px dashed #555c68;border-radius:10px;display:flex;align-items:center;justify-content:center;
+    text-align:center;color:var(--muted);font-size:13px;padding:0;overflow:hidden;position:relative}
+  .ph img{width:100%;height:100%;object-fit:contain;display:block;background:#f2f2f2}
+  .ph .cap{position:absolute;left:6px;bottom:6px;font-size:11px;font-weight:600;background:rgba(0,0,0,.65);color:#fff;padding:2px 6px;border-radius:6px}
+  .row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);font-size:15px}
+  .row span:first-child{color:var(--muted)}
+  .row span:last-child{font-weight:600;text-align:right;overflow-wrap:anywhere}
+  .note{font-size:13px;line-height:1.45;color:var(--muted);padding:10px 12px;background:#1a1e25;border:1px solid var(--border);border-radius:10px}
+  .out{border-radius:12px;padding:12px 14px;border:2px solid}
+  .out .lab{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+  .out .val{font-size:22px;font-weight:800}
+  .out .sub{font-size:14px;margin-top:4px;line-height:1.45}
+  .out.match{background:#10261a;border-color:#3fae6a;color:#c3ebd1}
+  .out.need{background:#2d2110;border-color:#d38b1f;color:#f6dbae}
+  .out.none{background:#311515;border-color:#e0574f;color:#f6c6c3}
+  .out.neutral{background:#1f232b;border-color:#7b8494;color:var(--text)}
+  .cand{border:1px solid var(--border);border-radius:12px;padding:10px;background:var(--surface2);display:flex;flex-direction:column;gap:8px}
+  .cand.top{border-color:#5d7fb8}
+  .chead{display:flex;gap:10px;align-items:flex-start}
+  .rank{font-size:20px;font-weight:800;width:22px;flex:none;text-align:center}
+  .thumbs{display:flex;gap:6px;flex:none}
+  .thumb{width:64px;height:64px;flex:none;cursor:zoom-in;border-style:solid}
+  .cmeta{display:flex;flex-direction:column;gap:2px;font-size:14px;min-width:0;overflow-wrap:anywhere}
+  .conf{display:flex;flex-direction:column;gap:4px}
+  .conf .lbl{display:flex;justify-content:space-between;font-size:14px}
+  .bar{height:8px;background:#2a2f38;border-radius:99px;overflow:hidden}
+  .bar i{display:block;height:100%;background:#8fb4ff}
+  .diff{width:100%;border-collapse:collapse;font-size:13px}
+  .diff th,.diff td{border-bottom:1px solid var(--border);padding:7px 4px;text-align:left;vertical-align:top}
+  .diff th{color:var(--muted);font-weight:600}
+  .diff td.d{font-weight:800;color:#ffd08a}
+  .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .entry{display:flex;flex-direction:column;gap:4px;padding:14px;border:1px solid #3b4454;border-radius:14px;background:var(--surface2);
+    color:var(--text);text-align:left;cursor:pointer;font-family:inherit;width:100%}
+  .entry[disabled]{opacity:.55;cursor:not-allowed}
+  .entry .t{font-size:17px;font-weight:700;color:var(--primary)}
+  .entry .d{font-size:14px;color:var(--text)}
+  .entry .s{font-size:12px;color:var(--muted)}
+  .tile{display:flex;flex-direction:column;gap:4px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:6px;cursor:pointer;color:var(--text);font-family:inherit;text-align:left}
+  .tile .ph{height:84px;border-style:solid}
+  .tile b{font-size:13px}
+  label.f{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
+  input[type=text],select,textarea{min-height:48px;padding:0 12px;border:1px solid #596171;border-radius:10px;font-size:16px;background:#101318;color:var(--text);font-family:inherit;width:100%}
+  textarea{padding:10px 12px;min-height:80px}
+  fieldset{border:1px solid var(--border);border-radius:10px;padding:8px 12px;margin:0}
+  legend{font-size:14px;font-weight:600;padding:0 4px}
+  .radio{display:flex;flex-wrap:wrap;gap:4px 18px}
+  .radio label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .stack{display:flex;flex-direction:column;gap:10px}
+  .spin{width:28px;height:28px;border:3px solid #444b57;border-top-color:var(--primary);border-radius:50%;animation:sp 1s linear infinite;margin:8px auto}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){.spin{animation:none}}
+  #zoom{position:fixed;inset:0;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;z-index:20;padding:16px;cursor:zoom-out}
+  #zoom img{max-width:100%;max-height:85vh;object-fit:contain;background:#f2f2f2;border-radius:8px}
+  #zoom div{color:#fff;font-size:14px}
+</style>
+</head>
+<body>
+<div class="phone" id="app" aria-live="polite"></div>
+<input type="file" id="cam" class="sr" accept="image/*" capture="environment" aria-label="Take a photo">
+<input type="file" id="gal" class="sr" accept="image/*" aria-label="Choose a photo">
+<div id="zoom" hidden><img alt=""><div></div></div>
+
+<script>
+"use strict";
+(function(){
+  const app = document.getElementById("app"), cam = document.getElementById("cam"), gal = document.getElementById("gal");
+  const zoom = document.getElementById("zoom");
+  const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const dash = v => (v === undefined || v === null || v === "") ? "—" : v;
+
+  const S = {screen:"home", health:null, terms:null, c:null, m:{maker:"", mpn:"", res:null}, lib:{q:"", sel:null}};
+  let history = [];
+
+  function freshCase(){ return {file:null, url:null, res:null, chosen:null, status:null, decisionRef:null, reason:"", start:Date.now(), end:null}; }
+
+  /* ---------- small builders ---------- */
+  const btn = (label, go, sec, attrs) => `<button type="button" class="btn${sec ? " sec" : ""}" data-go="${go}"${attrs || ""}>${esc(label)}</button>`;
+  const row = (a, b) => `<div class="row"><span>${esc(a)}</span><span>${esc(b)}</span></div>`;
+  const out = (kind, lab, val, sub) => `<div class="out ${kind}"><div class="lab">${esc(lab)}</div><div class="val">${esc(val)}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
+  const img = (src, cap, h, zoomCap) => `<div class="ph" style="height:${h}px">${src ? `<img src="${src}" alt="${esc(cap)}" data-zoom="${esc(zoomCap || cap)}">` : esc(cap)}${src && cap ? `<span class="cap">${esc(cap)}</span>` : ""}</div>`;
+  const thumbUrl = (tid, p) => `/api/thumb/${encodeURIComponent(tid)}/${p}`;
+  const thumb = (tid, p) => `<div class="ph thumb"><img src="${thumbUrl(tid, p)}" alt="${esc(tid)} ${p}" data-zoom="${esc(tid)} · library ${p}" onerror="this.parentNode.textContent='no ${p}'"><span class="cap">${p}</span></div>`;
+  const sizeTxt = s => s ? `${s.length_mm} × ${s.width_mm} mm` : "—";
+  const pct = c => Math.round(c * 100);
+  function elapsed(a, b){ const s = Math.max(0, Math.round(((b || Date.now()) - a) / 1000)), m = Math.floor(s / 60); return (m ? m + " min " : "") + (s % 60) + " s"; }
+
+  async function api(url, opts){
+    const r = await fetch(url, opts);
+    let j = null; try { j = await r.json(); } catch(e) {}
+    if (!r.ok) throw new Error((j && (typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail))) || r.statusText);
+    return j;
+  }
+  async function loadHealth(){ try { S.health = await api("/health"); } catch(e) { S.health = null; } }
+  async function loadTerms(){ if (S.terms) return S.terms; try { S.terms = await api("/api/terminals"); } catch(e) { S.terms = []; } return S.terms; }
+  function modePill(){
+    const h = S.health;
+    if (!h) return "Offline";
+    if (!h.index_loaded) return "No library";
+    return h.mode === "advisory" ? "Advisory" : "Calibrated";
+  }
+
+  /* ---------- screens ---------- */
+  const screens = {
+    home: () => ({node:"Home", title:"Doppel", body:
+      `<p>Check whether Thal already stocks a terminal before PD buys it.</p>
+      <button type="button" class="entry" data-go="startCase"><span class="t">Identify from a sample</span><span class="d">Photograph the terminal on the marker mat. See up to three options with their library photos.</span><span class="s">UC-1 · FR-3 to FR-6</span></button>
+      <button type="button" class="entry" data-go="startMpn"><span class="t">Look up an MPN</span><span class="d">Type a manufacturer part number and see whether it is in Thal's terminal list.</span><span class="s">FR-7.5 · FR-7.6</span></button>
+      <button type="button" class="entry" data-go="startLib"><span class="t">Browse the stock library</span><span class="d">See every enrolled terminal with its photos and details.</span><span class="s">${S.health ? esc(S.health.terminals_in_index || 0) + " terminals" : "Library"}</span></button>
+      <button type="button" class="entry" disabled><span class="t">Check a drawing</span><span class="d">Read MPNs from a drawing (PDF or photo). Planned for Kaavish II.</span><span class="s">UC-2 · FR-7</span></button>
+      ${S.health && !S.health.index_loaded ? out("need", "Setup", "No library index yet", "Run scripts/embed_photos.py and scripts/build_index.py on the laptop.") : ""}
+      ${S.health && S.health.mode === "advisory" ? `<div class="note">Advisory mode: Doppel ranks the options but never says "Match" until it has been calibrated on enough test checks. A PD engineer decides every answer.</div>` : ""}
+      ${!S.health ? out("none", "Server", "Cannot reach the Doppel server", "Check the laptop is running and the phone is on the same Wi-Fi.") : ""}
+      ${btn("About and log check", "about", true)}`}),
+
+    A: () => ({node:"UC-1 · FR-3", title:"Identify from a sample", body:
+      `<p>Put the terminal in the white area of the marker mat. Keep all four black squares in the frame. Hold the phone straight down, about 30 cm above the mat.</p>
+      ${btn("Take photo", "shoot")}
+      ${btn("Choose from gallery", "pick", true)}
+      <p class="small">The photo goes only to the Doppel server on this network.</p>`}),
+
+    B: () => ({node:"FR-3.2", title:"Check your photo", body:
+      `${img(S.c.url, "Your photo", 300)}
+      <p>Are all four black squares visible and is the terminal sharp?</p>
+      ${btn("Search the library", "search")}
+      ${btn("Retake", "startCaseKeep", true)}`}),
+
+    W: () => ({node:"FR-4 · FR-6", title:"Searching", body:
+      `${img(S.c.url, "Your photo", 220)}<div class="spin" aria-hidden="true"></div>
+      <p style="text-align:center">Finding the markers, measuring, and comparing with the library…</p>
+      <p class="small" style="text-align:center">The first search after starting the server takes longer while the model loads.</p>`}),
+
+    ERR: () => ({node:"Error", title:"Could not identify", body:
+      out("none", "Error", "Search failed", esc(S.c.err)) + btn("Try again", "search") + btn("Retake", "startCaseKeep", true)}),
+
+    G: () => {
+      const r = S.c.res, cands = r.candidates || [];
+      let banner;
+      if (!r.calibrated) banner = out("neutral", "Advisory", "Ranked options", "Not calibrated yet, so there is no Match verdict. Compare the photos and decide.");
+      else if (r.decision === "match") banner = out("match", "Overall answer", "Match", "Option 1 is above the agreed threshold. Not final until you confirm it.");
+      else banner = out("none", "Overall answer", "No verified match", "No option is high enough to be a Match.");
+      const mk = r.markers >= 3 ? "" : out("need", "Photo check", "Markers not found", "Doppel searched the whole photo and could not measure size. Retake with all four black squares in the frame for a better result.") + btn("Retake", "startCaseKeep", true);
+      const size = r.size ? `${r.size.length_mm.toFixed(1)} × ${r.size.width_mm.toFixed(1)} mm` : "not measured";
+      return {node:"FR-6.4 · FR-6.5", title:"Result", body:
+        banner + mk +
+        `<div class="grid2">${img(S.c.url, "Your photo", 150)}${img(r.crop, r.crop ? "What was searched" : "No crop", 150)}</div>` +
+        row("Size from your photo", size) +
+        `<p class="small">Size is not reliable yet (errors of several mm, and carrier strips are included). Use it only to rule out options that are far off.</p>` +
+        `<div class="h3">Up to three options</div>` +
+        (cands.length ? cands.map((c, i) => candCard(c, i, r.calibrated)).join("") + diffTable(cands, r.size)
+                      : out("none", "Options", "No option above 5%", "")) +
+        `<p class="small">Options below 5% are hidden. Tap a photo to enlarge it.</p>` +
+        btn("None of these: not in stock library", "notInStock", true) +
+        btn("Reject all, with a reason", "reject", true) +
+        btn("Escalate to senior reviewer", "escalate", true) +
+        `<div>${row("Check reference", r.reference)}${row("Model", (r.model_id || "").split("/").pop() + " · " + r.variant)}</div>`};
+    },
+
+    N: () => {
+      const x = S.c.chosen, r = S.c.res;
+      return {node:"FR-6.8 · FR-8", title:"Confirm terminal", body:
+        `<div class="grid3">${img(S.c.url, "Yours", 110)}${img(thumbUrl(x.terminal_id, "P1"), "P1", 110, x.terminal_id + " · library P1")}${img(thumbUrl(x.terminal_id, "P2"), "P2", 110, x.terminal_id + " · library P2")}</div>
+        <div>${row("Terminal", x.terminal_id)}${row("SAP number", dash(x.sap_no))}${row("Part number", dash(x.part_no))}${row("Maker / MPN", dash((x.maker || "") + " " + (x.mpn || "")).trim())}${row("Similarity", x.score.toFixed(3))}</div>
+        ${!r.calibrated || r.decision !== "match" ? `<div class="note">Doppel did not give a Match. Your choice is logged as your decision.</div>` : ""}
+        <fieldset><legend>Condition of the sample</legend><div class="radio">
+          ${["Loose", "Crimped", "In housing"].map((v, i) => `<label><input type="radio" name="cond" value="${v}"${i ? "" : " checked"}>${v}</label>`).join("")}
+        </div></fieldset>
+        <p>Nothing is final until you press Confirm.</p>
+        ${btn("Confirm", "confirm")}${btn("Back to options", "__back", true)}`};
+    },
+
+    REJ: () => ({node:"FR-6.8", title:"Reject all options", body:
+      `<label class="f">Reason<select id="rejReason"><option>None of these is the part</option><option>Photo or size looks wrong</option><option>Sample is damaged or in a housing</option><option>Other</option></select></label>
+      <label class="f">Note (optional)<textarea id="rejNote"></textarea></label>
+      ${btn("Reject and log", "rejectDo")}${btn("Escalate instead", "escalate", true)}`}),
+
+    ESC: () => ({node:"FR-8.1", title:"Escalate to senior reviewer", body:
+      `<p>A senior reviewer decides this check. Their decision is stored separately from yours.</p>
+      <label class="f">Note for the reviewer (optional)<textarea id="escNote"></textarea></label>
+      ${btn("Escalate and log", "escalateDo")}`}),
+
+    Z: () => {
+      const c = S.c, st = c.status; let body = "";
+      if (st === "Confirmed") body = out("match", "Logged", "In stock: " + (c.chosen.sap_no || c.chosen.terminal_id),
+          esc(((c.chosen.maker || "") + " " + (c.chosen.mpn || "")).trim()) + ". Look this number up in SAP yourself; Doppel does not connect to SAP.") +
+        (c.chosen.sap_no ? `<button type="button" class="btn sec" data-go="copySap">Copy SAP number</button><p class="small" id="copyMsg" role="status"></p>` : "");
+      if (st === "Not in stock") body = out("none", "Logged", "Not found in stock library", "PD may proceed to purchase. Quote the reference below in the purchase request.");
+      if (st === "Rejected") body = out("neutral", "Logged", "Rejected", "Reason: " + esc(c.reason) + ".");
+      if (st === "Escalated") body = out("need", "Logged", "Escalated", "Sent to a senior reviewer.");
+      return {node:"FR-9", title:"Check logged", body: body +
+        `<div>${row("Check reference", c.res.reference)}${row("Decision reference", c.decisionRef)}${c.condition ? row("Sample condition", c.condition) : ""}${row("Check time", elapsed(c.start, c.end))}</div>` +
+        btn("Identify another terminal", "startCase") + btn("Home", "home", true)};
+    },
+
+    M1: () => {
+      const m = S.m;
+      return {node:"FR-7.5 · FR-7.6", title:"Look up an MPN", body:
+        `<form id="mpnForm" class="stack" novalidate>
+          <label class="f">Maker (optional)<input type="text" id="mMaker" value="${esc(m.maker)}" autocomplete="off"></label>
+          <label class="f">MPN<input type="text" id="mMpn" value="${esc(m.mpn)}" autocomplete="off" autocapitalize="characters"></label>
+          <button type="submit" class="btn">Look up</button></form>
+        <p class="small">Spaces, hyphens, dots and slashes are ignored. A near number is shown as "similar number: check", never as a match.</p>
+        ${m.res ? mpnResult(m.res) : ""}`};
+    },
+
+    L1: () => {
+      const q = S.lib.q.trim().toUpperCase().replace(/[\s\-.\/]/g, "");
+      const list = (S.terms || []).filter(t => !q || [t.terminal_id, t.sap_no, t.mpn, t.part_no].some(v => String(v || "").toUpperCase().replace(/[\s\-.\/]/g, "").includes(q)));
+      return {node:"Library", title:"Stock library", body:
+        `<label class="f">Filter by code, SAP number, part number or MPN<input type="text" id="libQ" value="${esc(S.lib.q)}" autocomplete="off"></label>
+        <p class="small">${list.length} of ${(S.terms || []).length} terminals</p>
+        <div class="grid3">${list.map(t => `<button type="button" class="tile" data-go="libOpen" data-tid="${esc(t.terminal_id)}">
+          <div class="ph"><img src="${thumbUrl(t.terminal_id, "P1")}" alt="${esc(t.terminal_id)}" loading="lazy" onerror="this.parentNode.textContent='no photo'"></div>
+          <b>${esc(t.terminal_id)}</b><span class="small">${esc(t.mpn || "")}</span></button>`).join("")}</div>`};
+    },
+
+    L2: () => {
+      const t = S.lib.sel;
+      return {node:"Library · " + t.terminal_id, title:t.mpn || t.terminal_id, body:
+        `<div class="grid2">${img(thumbUrl(t.terminal_id, "P1"), "P1", 160, t.terminal_id + " · library P1")}${img(thumbUrl(t.terminal_id, "P2"), "P2", 160, t.terminal_id + " · library P2")}</div>
+        <div>${row("Code", t.terminal_id)}${row("SAP number", dash(t.sap_no))}${row("Part number", dash(t.part_no))}${row("MPN", dash(t.mpn))}${row("Maker", dash(t.maker))}${row("Local / imported", dash(t.local_or_imported))}
+        ${row("Measured size (median)", sizeTxt(t.size))}${row("Male/female", dash(t.gender))}${row("Plating", dash(t.plating))}${row("Sealed", dash(t.sealed))}${row("Wire range", dash(t.wire_range))}</div>
+        <p class="small">Blank features are waiting for Thal's details sheet. Measured size is not reliable yet.</p>`};
+    },
+
+    about: () => ({node:"About", title:"About Doppel", body:
+      `<p>Doppel: vision-based terminal identification for inventory reuse at Thal Engineering. Habib University Kaavish, Phase 1 proof of concept.</p>
+      <div>${row("Server", S.health ? "connected" : "offline")}${row("Mode", modePill())}${row("Terminals in library", S.health ? S.health.terminals_in_index : "—")}</div>
+      <div class="note">Built with DINOv3 (Meta). Doppel never connects to or changes SAP. Look-alike results are for PD to review; Doppel never says two parts are interchangeable.</div>
+      ${btn("Check the decision log", "verifyLog", true)}<div id="logRes"></div>`})
+  };
+
+  function candCard(c, i, calibrated){
+    return `<div class="cand${i ? "" : " top"}">
+      <div class="chead"><span class="rank">${i + 1}</span><div class="thumbs">${thumb(c.terminal_id, "P1")}${thumb(c.terminal_id, "P2")}</div>
+        <div class="cmeta"><div><strong>${esc(c.sap_no || c.terminal_id)}</strong></div><div>${esc(((c.maker || "") + " " + (c.mpn || "")).trim())}</div>
+        <div class="small">${esc(c.terminal_id)}${c.local_or_imported ? " · " + esc(c.local_or_imported) : ""}</div></div></div>
+      <div class="conf"><div class="lbl"><span>Confidence</span><strong>${pct(c.confidence)}% <span class="small">${calibrated ? "" : "(uncalibrated)"}</span></strong></div>
+        <div class="bar" aria-hidden="true"><i style="width:${pct(c.confidence)}%"></i></div>
+        <div class="small">Similarity ${c.score.toFixed(3)}</div></div>
+      ${btn("Choose option " + (i + 1), "pick" + i, i > 0, ' style="min-height:44px"')}
+    </div>`;
+  }
+
+  function diffTable(cands, mySize){
+    const F = [["maker", "Maker"], ["local_or_imported", "Local/imported"], ["_len", "Length (mm)"], ["_wid", "Width (mm)"],
+               ["gender", "Male/female"], ["plating", "Plating"], ["sealed", "Sealed"]];
+    const val = (c, k) => k === "_len" ? (c.size ? c.size.length_mm : "") : k === "_wid" ? (c.size ? c.size.width_mm : "") : (c[k] || "");
+    const rows = F.filter(([k]) => cands.some(c => val(c, k) !== ""));
+    const head = `<tr><th scope="col">Feature</th>${mySize ? `<th scope="col">Yours</th>` : ""}${cands.map((c, i) => `<th scope="col">${i + 1}</th>`).join("")}</tr>`;
+    const body = rows.map(([k, label]) => {
+      const base = String(val(cands[0], k));
+      const mine = k === "_len" && mySize ? mySize.length_mm.toFixed(1) : k === "_wid" && mySize ? mySize.width_mm.toFixed(1) : "";
+      return `<tr><th scope="row">${esc(label)}</th>${mySize ? `<td>${esc(dash(mine))}</td>` : ""}${cands.map((c, i) => {
+        const v = String(val(c, k)), d = i > 0 && v !== base;
+        return `<td${d ? ' class="d"' : ""}>${esc(dash(v))}${d ? " *" : ""}</td>`; }).join("")}</tr>`;
+    }).join("");
+    return `<div class="h3">Key differences</div><div style="overflow-x:auto"><table class="diff">${head}${body}</table></div>
+      <p class="small">* differs from option 1. Library sizes are medians of the library photos. Gender, plating and sealed appear once Thal sends the details sheet.</p>`;
+  }
+
+  function mpnResult(j){
+    const fmt = t => esc(`${t.sap_no || ""} · ${((t.maker || "") + " " + (t.mpn || "")).trim()}${t.terminal_id ? " (" + t.terminal_id + ")" : ""}`);
+    let box;
+    if (j.kind === "in_stock") box = out("match", "Result", "In stock", j.matches.map(fmt).join("<br>"));
+    else if (j.kind === "maker_differs") box = out("need", "Result", "MPN found, maker differs", j.matches.map(fmt).join("<br>") + "<br>Check the maker before treating it as the same part.");
+    else box = out("none", "Result", "Not in Thal's terminal list", j.near && j.near.length ? "<strong>Similar number: check</strong><br>" + j.near.map(fmt).join("<br>") + "<br>Not a match." : "No exact or similar number.");
+    return box + row("Reference", j.reference);
+  }
+
+  /* ---------- navigation and actions ---------- */
+  function go(to){ if (S.screen !== to) history.push(S.screen); S.screen = to; render(); }
+  const TERMINAL = {home:1, Z:1, W:1};
+
+  async function decide(action, extra){
+    const c = S.c;
+    try {
+      const r = await api("/api/decision", {method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({check_reference:c.res.reference, action, terminal_id:(c.chosen && c.chosen.terminal_id) || null, ...extra})});
+      c.decisionRef = r.reference;
+    } catch(e) { alertBox("Could not log the decision: " + e.message); return false; }
+    c.end = Date.now(); history = []; S.screen = "Z"; render(); return true;
+  }
+  function alertBox(msg){ const m = document.getElementById("main"); m.insertAdjacentHTML("afterbegin", out("none", "Error", "Not saved", esc(msg))); m.scrollTop = 0; }
+
+  const actions = {
+    home: () => { history = []; S.screen = "home"; loadHealth().then(render); },
+    startCase: () => { S.c = freshCase(); history = ["home"]; S.screen = "A"; render(); },
+    startCaseKeep: () => { const st = S.c ? S.c.start : Date.now(); S.c = freshCase(); S.c.start = st; history = ["home"]; S.screen = "A"; render(); },
+    shoot: () => { cam.value = ""; cam.click(); },
+    pick: () => { gal.value = ""; gal.click(); },
+    search: async () => {
+      history = ["home", "A"]; S.screen = "W"; render();
+      const fd = new FormData(); fd.append("photo", S.c.file);
+      try { S.c.res = await api("/api/identify", {method:"POST", body:fd}); S.screen = "G"; }
+      catch(e) { S.c.err = e.message; S.screen = "ERR"; }
+      render();
+    },
+    pick0: () => choose(0), pick1: () => choose(1), pick2: () => choose(2),
+    confirm: () => {
+      const r = document.querySelector('input[name="cond"]:checked'); S.c.condition = r ? r.value : "Not recorded";
+      S.c.status = "Confirmed"; decide(S.c.res.calibrated && S.c.res.decision === "match" && S.c.chosen._i === 0 ? "accept" : "pick", {condition:S.c.condition});
+    },
+    notInStock: () => { S.c.chosen = null; S.c.status = "Not in stock"; decide("not_in_stock", {}); },
+    reject: () => go("REJ"),
+    rejectDo: () => { S.c.chosen = null; S.c.reason = document.getElementById("rejReason").value; const n = document.getElementById("rejNote").value;
+      S.c.status = "Rejected"; decide("reject", {reason:S.c.reason + (n ? ": " + n : "")}); },
+    escalate: () => go("ESC"),
+    escalateDo: () => { S.c.chosen = null; S.c.status = "Escalated"; decide("escalate", {reason:document.getElementById("escNote").value || null}); },
+    copySap: () => {
+      const msg = document.getElementById("copyMsg"), t = S.c.chosen.sap_no;
+      try { navigator.clipboard.writeText(t).then(() => msg.textContent = "Copied " + t + ".", () => msg.textContent = "Copy is blocked here. The number is " + t + "."); }
+      catch(e) { msg.textContent = "Copy is blocked here. The number is " + t + "."; }
+    },
+    startMpn: () => { S.m = {maker:"", mpn:"", res:null}; history = ["home"]; S.screen = "M1"; render(); },
+    startLib: async () => { history = ["home"]; S.screen = "L1"; await loadTerms(); render(); },
+    libOpen: el => { S.lib.sel = (S.terms || []).find(t => t.terminal_id === el.dataset.tid); if (S.lib.sel) go("L2"); },
+    about: () => go("about"),
+    verifyLog: async () => {
+      const box = document.getElementById("logRes");
+      try { const j = await api("/api/log/verify"); box.innerHTML = j.ok ? out("match", "Decision log", "Intact", "Every entry links to the one before it; nothing has been changed.") : out("none", "Decision log", "Broken", "First bad entry: " + esc(j.first_bad_entry)); }
+      catch(e) { box.innerHTML = out("none", "Decision log", "Could not check", esc(e.message)); }
+    }
+  };
+  function choose(i){ const c = S.c.res.candidates[i]; if (!c) return; S.c.chosen = {...c, _i:i}; go("N"); }
+
+  function onFile(input){
+    const f = input.files && input.files[0]; if (!f) return;
+    if (S.c && S.c.url) URL.revokeObjectURL(S.c.url);
+    S.c.file = f; S.c.url = URL.createObjectURL(f); go("B");
+  }
+  cam.addEventListener("change", () => onFile(cam));
+  gal.addEventListener("change", () => onFile(gal));
+
+  function render(){
+    const s = screens[S.screen]();
+    const showBack = history.length > 0 && !TERMINAL[S.screen];
+    const backIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
+    const homeIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>';
+    app.innerHTML =
+      `<header>${showBack ? `<button type="button" class="iconbtn" data-go="__back" aria-label="Back">${backIcon}</button>`
+                          : (S.screen !== "home" ? `<button type="button" class="iconbtn" data-go="home" aria-label="Home">${homeIcon}</button>` : "")}
+        <div class="htext"><div class="node">${esc(s.node)}</div><div class="title">${esc(s.title)}</div></div>
+        <span class="pill">${esc(modePill())}</span></header>
+      <main id="main" tabindex="-1">${s.body}</main>`;
+    const m = document.getElementById("main"); m.scrollTop = 0;
+    try { m.focus({preventScroll:true}); } catch(e) {}
+    bind();
+  }
+
+  function bind(){
+    const mf = document.getElementById("mpnForm");
+    if (mf) mf.addEventListener("submit", async e => {
+      e.preventDefault();
+      S.m.maker = document.getElementById("mMaker").value; S.m.mpn = document.getElementById("mMpn").value;
+      if (!S.m.mpn.trim()) return;
+      const q = new URLSearchParams({mpn:S.m.mpn}); if (S.m.maker.trim()) q.set("maker", S.m.maker);
+      try { S.m.res = await api("/api/mpn?" + q); render(); }
+      catch(err) { document.getElementById("main").insertAdjacentHTML("beforeend", out("none", "Error", "Lookup failed", esc(err.message))); }
+    });
+    const lq = document.getElementById("libQ");
+    if (lq) lq.addEventListener("input", () => { S.lib.q = lq.value; const pos = lq.selectionStart; render(); const n = document.getElementById("libQ"); n.focus(); try { n.setSelectionRange(pos, pos); } catch(e) {} });
+  }
+
+  app.addEventListener("click", e => {
+    const z = e.target.closest("[data-zoom]");
+    if (z) { zoom.querySelector("img").src = z.src; zoom.querySelector("div").textContent = z.dataset.zoom; zoom.hidden = false; return; }
+    const el = e.target.closest("[data-go]");
+    if (!el || el.disabled) return;
+    const to = el.getAttribute("data-go");
+    if (to === "__back") { S.screen = history.pop() || "home"; render(); return; }
+    if (actions[to]) { actions[to](el); return; }
+    if (screens[to]) go(to);
+  });
+  zoom.addEventListener("click", () => { zoom.hidden = true; });
+
+  loadHealth().then(render);
+})();
+</script>
+</body>
+</html>

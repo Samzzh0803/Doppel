@@ -1,0 +1,79 @@
+# ---- Thal data NEVER goes to GitHub (SRS NFR-S4, NFR-C1) ----
+data/*
+!data/README.md
+!data/terminals.example.csv
+!data/raw/
+!data/photos/
+!data/rectified/
+data/raw/*
+data/photos/*
+data/rectified/*
+!data/raw/.gitkeep
+!data/photos/.gitkeep
+!data/rectified/.gitkeep
+*.xlsx
+*.xls
+*.heic
+*.HEIC
+*.jpg
+*.jpeg
+*.JPG
+*.png
+!docs/img/*.png
+decision_log.jsonl
+
+# ---- Model weights, vectors, results ----
+models/*
+!models/.gitkeep
+results/*
+!results/.gitkeep
+*.npz
+*.onnx
+*.pt
+*.safetensors
+
+# ---- Secrets ----
+.env
+*.token
+hf_token*
+
+# ---- Python / editors ----
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+.vscode/settings.json
+.DS_Store
+
+# ---- Confidential project documents and Thal sheets (never commit, even if copied in here) ----
+*.pdf
+*.pptx
+*.ppt
+*.docx
+*.doc
+*.csv
+!data/terminals.example.csv
+*Data Sheet*
+*Data_Sheet*
+*Photo_Kit*
+*SDS*
+*Architecture_Plan*
+archive/
+data/raw_extra/
+contact_*.jpg
+
+# ---- Named confidential files (kept outside the repo; listed here as a second guard) ----
+Doppel_SDS.pdf
+Doppel_Architecture_Plan.pdf
+Doppel - Terminals Data Sheet*
+*SRS*
+*Photo Kit*
+
+# ---- Internal notes and agent files: local only ----
+*.md
+!/README.md
+docs/
+.claude/
+.githooks/
+.gitattributes
