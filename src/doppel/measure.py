@@ -98,15 +98,35 @@ def measure(rect: Rectified, min_area_px: int = 400) -> Measurement | None:
     return Measurement(round(L, 2), round(W, 2), float(ang), round(st[k, cv2.CC_STAT_AREA] / ppm**2, 2))
 
 
+def part_mask(rect: Rectified) -> np.ndarray:
+    """Find the dominant component against local mat shading (A3).
+
+    Filter before restricting to the work area so a part at the field edge
+    does not become a replicated background pixel. Keep thin carrier strips.
+    """
+    ppm = rect.px_per_mm
+    gray = cv2.cvtColor(rect.image, cv2.COLOR_BGR2GRAY)
+    bg = cv2.medianBlur(gray, min(15 * ppm | 1, 255))
+    a, b = (int(v * ppm) for v in config.WORK_AREA_MM)
+    delta = cv2.absdiff(gray, bg)[a:b, a:b]
+    mask = (delta > 25).astype(np.uint8)
+    mask = cv2.medianBlur(mask, 3)  # discard isolated pixels before bridging small gaps
+    gap = max(3, int(1.3 * ppm) | 1)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((gap, gap), np.uint8))
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
+    if n <= 1:
+        return np.zeros_like(mask)
+    k = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    if stats[k, cv2.CC_STAT_AREA] < ppm ** 2:
+        return np.zeros_like(mask)
+    return (labels == k).astype(np.uint8)
+
+
 def crop_part(rect: Rectified, pad_mm: float = 3.0) -> np.ndarray:
-    """Tight crop around the part (for embedding). Falls back to the whole work area."""
+    """Return the padded part crop for A4. Reject empty fields before embedding."""
     inner = work_area(rect)
-    g = cv2.cvtColor(inner, cv2.COLOR_BGR2GRAY)
-    _, th = cv2.threshold(g, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-    ys, xs = np.where(th > 0)
-    if len(xs) < 50:
-        return inner
-    p = int(pad_mm * rect.px_per_mm)
-    y0, y1 = max(ys.min() - p, 0), min(ys.max() + p, inner.shape[0])
-    x0, x1 = max(xs.min() - p, 0), min(xs.max() + p, inner.shape[1])
-    return inner[y0:y1, x0:x1]
+    x, y, w, h = cv2.boundingRect(part_mask(rect))
+    if not w or not h:
+        raise ValueError("No foreground component in the work area")
+    pad = max(0, round(pad_mm * rect.px_per_mm))
+    return inner[max(0, y-pad):y+h+pad, max(0, x-pad):x+w+pad]

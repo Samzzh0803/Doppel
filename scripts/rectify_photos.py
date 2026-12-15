@@ -37,7 +37,11 @@ def main():
             rows.append({**row, "status": "rejected: fewer than 3 markers found"})
             continue
         m = measure(rect)
-        crop = crop_part(rect)
+        try:
+            crop = crop_part(rect)
+        except ValueError as exc:
+            rows.append({**row, "status": f"rejected: {exc}"})
+            continue
         dst = a.out / r.terminal_id / (Path(r.path).stem + ".jpg")
         dst.parent.mkdir(parents=True, exist_ok=True)
         cv2.imwrite(str(dst), crop, [cv2.IMWRITE_JPEG_QUALITY, 95])
