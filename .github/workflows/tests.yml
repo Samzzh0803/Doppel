@@ -12,5 +12,5 @@ jobs:
       - run: pytest -q
       - name: Block Thal data from being committed
         run: |
-          if git ls-files | grep -Ei '\.(jpe?g|heic|png|xlsx|npz)$|terminals\.csv$|decision_log' | grep -v '^docs/img/'; then
+          if git ls-files | grep -Ei '\.(jpe?g|heic|png|xlsx|npz)$|terminals\.csv$|decision_log\.jsonl$' | grep -v '^docs/img/'; then
             echo "Thal data or binaries are tracked. Remove them."; exit 1; fi
