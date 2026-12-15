@@ -122,11 +122,11 @@ def part_mask(rect: Rectified) -> np.ndarray:
     return (labels == k).astype(np.uint8)
 
 
-def crop_part(rect: Rectified, pad_mm: float = 3.0) -> np.ndarray:
+def crop_part(rect: Rectified, pad_mm: float = 3.0, *, min_span_mm: float = 0) -> np.ndarray:
     """Return the padded part crop for A4. Reject empty fields before embedding."""
     inner = work_area(rect)
     x, y, w, h = cv2.boundingRect(part_mask(rect))
-    if not w or not h:
+    if not w or not h or max(w, h) < min_span_mm * rect.px_per_mm:
         raise ValueError("No foreground component in the work area")
     pad = max(0, round(pad_mm * rect.px_per_mm))
     return inner[max(0, y-pad):y+h+pad, max(0, x-pad):x+w+pad]

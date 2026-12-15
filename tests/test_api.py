@@ -19,3 +19,56 @@ def test_api(tmp_path, monkeypatch):
     assert cl.get("/api/thumb/T01/P1").status_code == 404          # no photo yet
     assert cl.get("/api/thumb/..%2Fsecret/P1").status_code == 404   # path tricks rejected
     assert cl.get("/api/terminals").json()[0]["terminal_id"] == "T01"
+
+
+def test_demo_flow(tmp_path, monkeypatch):
+    import io
+    from types import SimpleNamespace
+
+    import numpy as np
+    from PIL import Image
+
+    import app.main as m
+    from doppel import measure
+    from doppel.decision_log import DecisionLog
+    from doppel.index import LibraryIndex
+
+    log = DecisionLog(tmp_path / "checks.jsonl")
+    monkeypatch.setattr(m, "LOG", log)
+    ids = np.array(["T01", "T02", "T03", "T05"])
+    idx = LibraryIndex(np.eye(4), ids, threshold=0.0, library_version=7)
+    monkeypatch.setattr(m, "get_index", lambda: idx)
+    df = pd.DataFrame({"terminal_id": ids, "mpn": ["XY-1 / ZZ-2", "XX OR ZZ-2", "FOR", "001"]})
+    held = pd.DataFrame({"terminal_id": ["T04"], "mpn": ["HOLD"]})
+    monkeypatch.setattr(m, "load_terminals", lambda: pd.concat([df, held], ignore_index=True))
+    assert "T04" not in m.terminals_df().terminal_id.tolist()
+    client = TestClient(m.app)
+    image = io.BytesIO()
+    Image.new("RGB", (50, 50)).save(image, "PNG")
+    files = {"photo": ("a.png", image.getvalue())}
+    rect = measure.Rectified(np.full((1500, 1500, 3), 255, np.uint8), [0, 1, 2, 3], 0, 10)
+    monkeypatch.setattr(measure, "rectify", lambda _: rect)
+    monkeypatch.setattr(m, "get_embedder", lambda: None)
+    empty = client.post("/api/identify", files=files)
+    assert empty.status_code == 422 and empty.json()["detail"] == "No part found on the mat: retake"
+    rect.image[1209:1250, 250:295] = 0
+    assert client.post("/api/identify", files=files).status_code == 422
+    rect.image[700:750, 600:800] = 0
+    monkeypatch.setattr(m, "get_embedder", lambda: SimpleNamespace(embed=lambda _: {idx.variant: np.eye(4)[:1]}))
+    for action in ("confirm", "reject", "escalate"):
+        result = client.post("/api/identify", files=files).json()
+        assert result["next_view"] is None and result["library_version"] == 7
+        assert result["decision"] == "advisory" and len(result["candidates"]) == 3
+        body = {"action": action, "check_reference": result["reference"]}
+        if action == "confirm":
+            assert client.post("/api/decision", json=dict(body, terminal_id="T99")).status_code == 422
+            body["terminal_id"] = result["candidates"][1]["terminal_id"]
+        decision = client.post("/api/decision", json=body).json()
+        assert log.check(decision["reference"])["library_version"] == 7
+        assert log.check(decision["reference"])["action"] == action
+    for query in ("ZZ2 / FOR", "ZZ2 or FOR"):
+        pair = client.get("/api/mpn", params={"mpn": query}).json()
+        assert [len(c["matches"]) for c in pair["checks"]] == [2, 1]
+        assert log.check(pair["reference"])["library_version"] == 7
+        assert log.check(pair["reference"])["result"]["numbers"] == ["ZZ2", "FOR"]
+    assert log.verify() == (True, None)

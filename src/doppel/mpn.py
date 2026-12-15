@@ -31,15 +31,34 @@ def edit_distance(a: str, b: str) -> float:
     return prev[-1]
 
 
+def split_numbers(value: str) -> list[str]:
+    return [v.strip() for v in re.split(r"/|\bOR\b", str(value), flags=re.I) if normalise(v)]
+
+
 def lookup(terminals: pd.DataFrame, mpn: str, maker: str | None = None, max_near: float = 2.0) -> dict:
+    """Check alternatives independently, retaining the original catalogue pair."""
+    numbers = split_numbers(mpn)
+    if not numbers:
+        return {"kind": "empty", "query": mpn}
+    t = terminals.reset_index(drop=True).copy()
+    t["_n"] = t["mpn"].map(split_numbers)
+    t = t.explode("_n").dropna(subset=["_n"])
+    t["_n"] = t["_n"].map(normalise)
+    checks = [_single(t, number, maker, max_near) for number in numbers]
+    if len(checks) == 1:
+        return checks[0]
+    return {"kind": "alternatives", "query": mpn, "numbers": numbers, "checks": checks}
+
+
+def _single(terminals: pd.DataFrame, mpn: str, maker: str | None = None, max_near: float = 2.0) -> dict:
     """terminals needs columns: mpn, maker, sap_no (others optional). Returns kind in
     {'empty','in_stock','maker_differs','not_found'} plus matches / near lists."""
     n = normalise(mpn)
     if not n:
         return {"kind": "empty", "query": mpn}
     t = terminals.copy()
-    t["_n"] = t["mpn"].map(normalise)
     exact = t[t["_n"] == n]
+    exact = exact[~exact.index.duplicated()]
     cols = [c for c in ("terminal_id", "sap_no", "mpn", "maker", "local_or_imported") if c in t.columns]
     if len(exact):
         if maker and not exact["maker"].map(normalise).str.contains(normalise(maker), regex=False).any():
@@ -47,4 +66,5 @@ def lookup(terminals: pd.DataFrame, mpn: str, maker: str | None = None, max_near
         return {"kind": "in_stock", "query": mpn, "matches": exact[cols].to_dict("records")}
     t["_d"] = t["_n"].map(lambda x: edit_distance(n, x))
     near = t[t["_d"] <= max_near].sort_values("_d")
+    near = near[~near.index.duplicated()]
     return {"kind": "not_found", "query": mpn, "near": near[cols].to_dict("records")}

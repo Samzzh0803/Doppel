@@ -128,7 +128,7 @@
   const img = (src, cap, h, zoomCap) => `<div class="ph" style="height:${h}px">${src ? `<img src="${src}" alt="${esc(cap)}" data-zoom="${esc(zoomCap || cap)}">` : esc(cap)}${src && cap ? `<span class="cap">${esc(cap)}</span>` : ""}</div>`;
   const thumbUrl = (tid, p) => `/api/thumb/${encodeURIComponent(tid)}/${p}`;
   const thumb = (tid, p) => `<div class="ph thumb"><img src="${thumbUrl(tid, p)}" alt="${esc(tid)} ${p}" data-zoom="${esc(tid)} · library ${p}" onerror="this.parentNode.textContent='no ${p}'"><span class="cap">${p}</span></div>`;
-  const sizeTxt = s => s ? `${s.length_mm} × ${s.width_mm} mm` : "—";
+
   const pct = c => Math.round(c * 100);
   function elapsed(a, b){ const s = Math.max(0, Math.round(((b || Date.now()) - a) / 1000)), m = Math.floor(s / 60); return (m ? m + " min " : "") + (s % 60) + " s"; }
 
@@ -156,7 +156,7 @@
       <button type="button" class="entry" data-go="startLib"><span class="t">Browse the stock library</span><span class="d">See every enrolled terminal with its photos and details.</span><span class="s">${S.health ? esc(S.health.terminals_in_index || 0) + " terminals" : "Library"}</span></button>
       <button type="button" class="entry" disabled><span class="t">Check a drawing</span><span class="d">Read MPNs from a drawing (PDF or photo). Planned for Kaavish II.</span><span class="s">UC-2 · FR-7</span></button>
       ${S.health && !S.health.index_loaded ? out("need", "Setup", "No library index yet", "Run scripts/embed_photos.py and scripts/build_index.py on the laptop.") : ""}
-      ${S.health && S.health.mode === "advisory" ? `<div class="note">Advisory mode: Doppel ranks the options but never says "Match" until it has been calibrated on enough test checks. A PD engineer decides every answer.</div>` : ""}
+      ${S.health && S.health.mode === "advisory" ? `<div class="note">Advisory mode: Doppel ranks the options for review. A PD engineer decides every answer.</div>` : ""}
       ${!S.health ? out("none", "Server", "Cannot reach the Doppel server", "Check the laptop is running and the phone is on the same Wi-Fi.") : ""}
       ${btn("About and log check", "about", true)}`}),
 
@@ -174,7 +174,7 @@
 
     W: () => ({node:"FR-4 · FR-6", title:"Searching", body:
       `${img(S.c.url, "Your photo", 220)}<div class="spin" aria-hidden="true"></div>
-      <p style="text-align:center">Finding the markers, measuring, and comparing with the library…</p>
+      <p style="text-align:center">Finding the markers and comparing with the library…</p>
       <p class="small" style="text-align:center">The first search after starting the server takes longer while the model loads.</p>`}),
 
     ERR: () => ({node:"Error", title:"Could not identify", body:
@@ -182,25 +182,18 @@
 
     G: () => {
       const r = S.c.res, cands = r.candidates || [];
-      let banner;
-      if (!r.calibrated) banner = out("neutral", "Advisory", "Ranked options", "Not calibrated yet, so there is no Match verdict. Compare the photos and decide.");
-      else if (r.decision === "match") banner = out("match", "Overall answer", "Match", "Option 1 is above the agreed threshold. Not final until you confirm it.");
-      else banner = out("none", "Overall answer", "No verified match", "No option is high enough to be a Match.");
-      const mk = r.markers >= 3 ? "" : out("need", "Photo check", "Markers not found", "Doppel searched the whole photo and could not measure size. Retake with all four black squares in the frame for a better result.") + btn("Retake", "startCaseKeep", true);
-      const size = r.size ? `${r.size.length_mm.toFixed(1)} × ${r.size.width_mm.toFixed(1)} mm` : "not measured";
+      const banner = out("neutral", "Advisory", "Ranked options", "Compare the photos. A PD engineer decides.");
+
       return {node:"FR-6.4 · FR-6.5", title:"Result", body:
-        banner + mk +
+        banner +
         `<div class="grid2">${img(S.c.url, "Your photo", 150)}${img(r.crop, r.crop ? "What was searched" : "No crop", 150)}</div>` +
-        row("Size from your photo", size) +
-        `<p class="small">Size is not reliable yet (errors of several mm, and carrier strips are included). Use it only to rule out options that are far off.</p>` +
+
         `<div class="h3">Up to three options</div>` +
-        (cands.length ? cands.map((c, i) => candCard(c, i, r.calibrated)).join("") + diffTable(cands, r.size)
-                      : out("none", "Options", "No option above 5%", "")) +
-        `<p class="small">Options below 5% are hidden. Tap a photo to enlarge it.</p>` +
-        btn("None of these: not in stock library", "notInStock", true) +
+        cands.map(candCard).join("") + diffTable(cands) +
+
         btn("Reject all, with a reason", "reject", true) +
         btn("Escalate to senior reviewer", "escalate", true) +
-        `<div>${row("Check reference", r.reference)}${row("Model", (r.model_id || "").split("/").pop() + " · " + r.variant)}</div>`};
+        `<div>${row("Library version", r.library_version)}${row("Check reference", r.reference)}${row("Model", (r.model_id || "").split("/").pop() + " · " + r.variant)}</div>`};
     },
 
     N: () => {
@@ -208,7 +201,7 @@
       return {node:"FR-6.8 · FR-8", title:"Confirm terminal", body:
         `<div class="grid3">${img(S.c.url, "Yours", 110)}${img(thumbUrl(x.terminal_id, "P1"), "P1", 110, x.terminal_id + " · library P1")}${img(thumbUrl(x.terminal_id, "P2"), "P2", 110, x.terminal_id + " · library P2")}</div>
         <div>${row("Terminal", x.terminal_id)}${row("SAP number", dash(x.sap_no))}${row("Part number", dash(x.part_no))}${row("Maker / MPN", dash((x.maker || "") + " " + (x.mpn || "")).trim())}${row("Similarity", x.score.toFixed(3))}</div>
-        ${!r.calibrated || r.decision !== "match" ? `<div class="note">Doppel did not give a Match. Your choice is logged as your decision.</div>` : ""}
+
         <fieldset><legend>Condition of the sample</legend><div class="radio">
           ${["Loose", "Crimped", "In housing"].map((v, i) => `<label><input type="radio" name="cond" value="${v}"${i ? "" : " checked"}>${v}</label>`).join("")}
         </div></fieldset>
@@ -222,7 +215,7 @@
       ${btn("Reject and log", "rejectDo")}${btn("Escalate instead", "escalate", true)}`}),
 
     ESC: () => ({node:"FR-8.1", title:"Escalate to senior reviewer", body:
-      `<p>A senior reviewer decides this check. Their decision is stored separately from yours.</p>
+      `<p>Log the escalation and share the reference with a senior reviewer.</p>
       <label class="f">Note for the reviewer (optional)<textarea id="escNote"></textarea></label>
       ${btn("Escalate and log", "escalateDo")}`}),
 
@@ -231,9 +224,8 @@
       if (st === "Confirmed") body = out("match", "Logged", "In stock: " + (c.chosen.sap_no || c.chosen.terminal_id),
           esc(((c.chosen.maker || "") + " " + (c.chosen.mpn || "")).trim()) + ". Look this number up in SAP yourself; Doppel does not connect to SAP.") +
         (c.chosen.sap_no ? `<button type="button" class="btn sec" data-go="copySap">Copy SAP number</button><p class="small" id="copyMsg" role="status"></p>` : "");
-      if (st === "Not in stock") body = out("none", "Logged", "Not found in stock library", "PD may proceed to purchase. Quote the reference below in the purchase request.");
       if (st === "Rejected") body = out("neutral", "Logged", "Rejected", "Reason: " + esc(c.reason) + ".");
-      if (st === "Escalated") body = out("need", "Logged", "Escalated", "Sent to a senior reviewer.");
+      if (st === "Escalated") body = out("need", "Logged", "Escalated", "Share this reference with a senior reviewer.");
       return {node:"FR-9", title:"Check logged", body: body +
         `<div>${row("Check reference", c.res.reference)}${row("Decision reference", c.decisionRef)}${c.condition ? row("Sample condition", c.condition) : ""}${row("Check time", elapsed(c.start, c.end))}</div>` +
         btn("Identify another terminal", "startCase") + btn("Home", "home", true)};
@@ -246,7 +238,7 @@
           <label class="f">Maker (optional)<input type="text" id="mMaker" value="${esc(m.maker)}" autocomplete="off"></label>
           <label class="f">MPN<input type="text" id="mMpn" value="${esc(m.mpn)}" autocomplete="off" autocapitalize="characters"></label>
           <button type="submit" class="btn">Look up</button></form>
-        <p class="small">Spaces, hyphens, dots and slashes are ignored. A near number is shown as "similar number: check", never as a match.</p>
+        <p class="small">Separate two numbers with / or OR. Check similar numbers manually.</p>
         ${m.res ? mpnResult(m.res) : ""}`};
     },
 
@@ -265,9 +257,11 @@
       const t = S.lib.sel;
       return {node:"Library · " + t.terminal_id, title:t.mpn || t.terminal_id, body:
         `<div class="grid2">${img(thumbUrl(t.terminal_id, "P1"), "P1", 160, t.terminal_id + " · library P1")}${img(thumbUrl(t.terminal_id, "P2"), "P2", 160, t.terminal_id + " · library P2")}</div>
+        <div class="h3">Enrolment coverage</div>
+        <div>${row("Approved views", t.approved_views.join(", ") || "None")}${row("Missing views", t.missing_views.join(", ") || "None")}</div>
         <div>${row("Code", t.terminal_id)}${row("SAP number", dash(t.sap_no))}${row("Part number", dash(t.part_no))}${row("MPN", dash(t.mpn))}${row("Maker", dash(t.maker))}${row("Local / imported", dash(t.local_or_imported))}
-        ${row("Measured size (median)", sizeTxt(t.size))}${row("Male/female", dash(t.gender))}${row("Plating", dash(t.plating))}${row("Sealed", dash(t.sealed))}${row("Wire range", dash(t.wire_range))}</div>
-        <p class="small">Blank features are waiting for Thal's details sheet. Measured size is not reliable yet.</p>`};
+        ${row("Male/female", dash(t.gender))}${row("Plating", dash(t.plating))}${row("Sealed", dash(t.sealed))}${row("Wire range", dash(t.wire_range))}</div>
+        <p class="small">Blank features are waiting for Thal's details sheet.</p>`};
     },
 
     about: () => ({node:"About", title:"About Doppel", body:
@@ -277,42 +271,41 @@
       ${btn("Check the decision log", "verifyLog", true)}<div id="logRes"></div>`})
   };
 
-  function candCard(c, i, calibrated){
+  function candCard(c, i){
     return `<div class="cand${i ? "" : " top"}">
       <div class="chead"><span class="rank">${i + 1}</span><div class="thumbs">${thumb(c.terminal_id, "P1")}${thumb(c.terminal_id, "P2")}</div>
         <div class="cmeta"><div><strong>${esc(c.sap_no || c.terminal_id)}</strong></div><div>${esc(((c.maker || "") + " " + (c.mpn || "")).trim())}</div>
         <div class="small">${esc(c.terminal_id)}${c.local_or_imported ? " · " + esc(c.local_or_imported) : ""}</div></div></div>
-      <div class="conf"><div class="lbl"><span>Confidence</span><strong>${pct(c.confidence)}% <span class="small">${calibrated ? "" : "(uncalibrated)"}</span></strong></div>
-        <div class="bar" aria-hidden="true"><i style="width:${pct(c.confidence)}%"></i></div>
-        <div class="small">Similarity ${c.score.toFixed(3)}</div></div>
+
+        <div class="small">Similarity ${c.score.toFixed(3)}</div>
       ${btn("Choose option " + (i + 1), "pick" + i, i > 0, ' style="min-height:44px"')}
     </div>`;
   }
 
-  function diffTable(cands, mySize){
-    const F = [["maker", "Maker"], ["local_or_imported", "Local/imported"], ["_len", "Length (mm)"], ["_wid", "Width (mm)"],
+  function diffTable(cands){
+    const F = [["maker", "Maker"], ["local_or_imported", "Local/imported"],
                ["gender", "Male/female"], ["plating", "Plating"], ["sealed", "Sealed"]];
-    const val = (c, k) => k === "_len" ? (c.size ? c.size.length_mm : "") : k === "_wid" ? (c.size ? c.size.width_mm : "") : (c[k] || "");
+    const val = (c, k) => c[k] || "";
     const rows = F.filter(([k]) => cands.some(c => val(c, k) !== ""));
-    const head = `<tr><th scope="col">Feature</th>${mySize ? `<th scope="col">Yours</th>` : ""}${cands.map((c, i) => `<th scope="col">${i + 1}</th>`).join("")}</tr>`;
+    const head = `<tr><th scope="col">Feature</th>${cands.map((c, i) => `<th scope="col">${i + 1}</th>`).join("")}</tr>`;
     const body = rows.map(([k, label]) => {
       const base = String(val(cands[0], k));
-      const mine = k === "_len" && mySize ? mySize.length_mm.toFixed(1) : k === "_wid" && mySize ? mySize.width_mm.toFixed(1) : "";
-      return `<tr><th scope="row">${esc(label)}</th>${mySize ? `<td>${esc(dash(mine))}</td>` : ""}${cands.map((c, i) => {
+      return `<tr><th scope="row">${esc(label)}</th>${cands.map((c, i) => {
         const v = String(val(c, k)), d = i > 0 && v !== base;
         return `<td${d ? ' class="d"' : ""}>${esc(dash(v))}${d ? " *" : ""}</td>`; }).join("")}</tr>`;
     }).join("");
     return `<div class="h3">Key differences</div><div style="overflow-x:auto"><table class="diff">${head}${body}</table></div>
-      <p class="small">* differs from option 1. Library sizes are medians of the library photos. Gender, plating and sealed appear once Thal sends the details sheet.</p>`;
+      <p class="small">* differs from option 1. Gender, plating and sealed appear once Thal sends the details sheet.</p>`;
   }
 
   function mpnResult(j){
+    if (j.checks) return j.checks.map(check => row("MPN", check.query) + mpnResult(check)).join("") + row("Reference", j.reference);
     const fmt = t => esc(`${t.sap_no || ""} · ${((t.maker || "") + " " + (t.mpn || "")).trim()}${t.terminal_id ? " (" + t.terminal_id + ")" : ""}`);
     let box;
     if (j.kind === "in_stock") box = out("match", "Result", "In stock", j.matches.map(fmt).join("<br>"));
     else if (j.kind === "maker_differs") box = out("need", "Result", "MPN found, maker differs", j.matches.map(fmt).join("<br>") + "<br>Check the maker before treating it as the same part.");
-    else box = out("none", "Result", "Not in Thal's terminal list", j.near && j.near.length ? "<strong>Similar number: check</strong><br>" + j.near.map(fmt).join("<br>") + "<br>Not a match." : "No exact or similar number.");
-    return box + row("Reference", j.reference);
+    else box = out("none", "Result", "Number absent from the demo list", j.near && j.near.length ? "<strong>Similar number: check</strong><br>" + j.near.map(fmt).join("<br>") + "<br>Check with PD." : "No exact or similar number.");
+    return box + (j.reference ? row("Reference", j.reference) : "");
   }
 
   /* ---------- navigation and actions ---------- */
@@ -346,9 +339,9 @@
     pick0: () => choose(0), pick1: () => choose(1), pick2: () => choose(2),
     confirm: () => {
       const r = document.querySelector('input[name="cond"]:checked'); S.c.condition = r ? r.value : "Not recorded";
-      S.c.status = "Confirmed"; decide(S.c.res.calibrated && S.c.res.decision === "match" && S.c.chosen._i === 0 ? "accept" : "pick", {condition:S.c.condition});
+      S.c.status = "Confirmed"; decide("confirm", {condition:S.c.condition});
     },
-    notInStock: () => { S.c.chosen = null; S.c.status = "Not in stock"; decide("not_in_stock", {}); },
+
     reject: () => go("REJ"),
     rejectDo: () => { S.c.chosen = null; S.c.reason = document.getElementById("rejReason").value; const n = document.getElementById("rejNote").value;
       S.c.status = "Rejected"; decide("reject", {reason:S.c.reason + (n ? ": " + n : "")}); },

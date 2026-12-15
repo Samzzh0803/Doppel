@@ -7,8 +7,8 @@ Endpoints
   GET  /health                 status, whether index/model/terminal list are loaded
   GET  /api/terminals          terminal list (only fields the UI needs)
   GET  /api/mpn?mpn=&maker=    MPN lookup (FR-7.5/7.6), logged
-  POST /api/identify           photo upload -> rectify (if markers) -> embed -> top-3, logged
-  POST /api/decision           user confirms / picks / rejects / escalates (FR-6.8, FR-8), logged
+  POST /api/identify           photo upload -> require mat markers -> embed -> top-3, logged
+  POST /api/decision           user confirms / rejects / escalates (FR-6.8, FR-8), logged
   GET  /api/log/verify         hash-chain check (NFR-D3)
   GET  /api/thumb/{tid}/{pass} library photo of a terminal (tight crop of the rectified view), for the UI
 Phase 1 shortcuts: no login yet (FR-1), JSONL log instead of PostgreSQL, numpy index.
@@ -34,18 +34,25 @@ from doppel import config  # noqa: E402
 from doppel.data import load_terminals  # noqa: E402
 from doppel.decision_log import DecisionLog  # noqa: E402
 from doppel.index import LibraryIndex  # noqa: E402
+from doppel.library import HOLDS, NextView, coverage
 from doppel.mpn import lookup  # noqa: E402
 
 app = FastAPI(title="Doppel")
 STATIC = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 INDEX_PATH = config.MODELS_DIR / "index.npz"
-LOG = DecisionLog(config.DATA_DIR / "decision_log.jsonl")
+LOG = DecisionLog(config.DATA_DIR / "decision_log.jsonl",
+                  config.DATA_DIR / "archive/session1/decision_log.jsonl")
 
 
 @lru_cache(maxsize=1)
 def get_index() -> LibraryIndex | None:
-    return LibraryIndex.load(INDEX_PATH) if INDEX_PATH.exists() else None
+    if not INDEX_PATH.exists():
+        return None
+    idx = LibraryIndex.load(INDEX_PATH)
+    if not idx.library_version or not idx.photos or HOLDS.intersection(idx.terminals):
+        return None
+    return idx
 
 
 @lru_cache(maxsize=1)
@@ -57,50 +64,22 @@ def get_embedder():
 
 
 def terminals_df():
-    return load_terminals()
+    df = load_terminals()
+    return None if df is None else df[~df.terminal_id.isin(HOLDS)]
 
 
 META_COLS = ("part_no", "sap_no", "mpn", "maker", "local_or_imported", "description", "supplier", "type",
              "gender", "plating", "sealed", "wire_range")
 
 
-@lru_cache(maxsize=1)
-def library_sizes() -> dict:
-    """Median measured length/width per terminal over its library views (results/measurements.csv)."""
-    p = config.RESULTS_DIR / "measurements.csv"
-    if not p.exists():
-        return {}
-    import pandas as pd
-
-    m = pd.read_csv(p)
-    m = m[m.status == "ok"].groupby("terminal_id")[["length_mm", "width_mm"]].median().round(1)
-    return m.to_dict("index")
-
-
 def meta_for(tid: str) -> dict:
     df = terminals_df()
-    out = {"size": library_sizes().get(tid)}
+    out = {}
     if df is None:
         return out
     r = df[df.terminal_id == tid]
     keep = [c for c in META_COLS if c in df.columns]
     return {**out, **r[keep].iloc[0].to_dict()} if len(r) else out
-
-
-def _tight_crop(bgr: np.ndarray, pad: int = 30) -> np.ndarray:
-    import cv2
-
-    g = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-    # Background by large median filter (same idea as measure.measure): Otsu fails on shaded paper.
-    bg = cv2.medianBlur(g, 151)
-    diff = cv2.absdiff(bg, g)
-    th = cv2.morphologyEx((diff > 25).astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
-    ys, xs = np.where(th > 0)
-    if len(xs) < 50:
-        return bgr
-    y0, y1 = max(ys.min() - pad, 0), min(ys.max() + pad, bgr.shape[0])
-    x0, x1 = max(xs.min() - pad, 0), min(xs.max() + pad, bgr.shape[1])
-    return bgr[y0:y1, x0:x1]
 
 
 def _jpeg(img: Image.Image, size: int = 360) -> bytes:
@@ -115,11 +94,9 @@ def _jpeg(img: Image.Image, size: int = 360) -> bytes:
 def _thumb_bytes(tid: str, pass_: str) -> bytes | None:
     rect = config.RECTIFIED_DIR / tid / f"{tid}_{pass_}.jpg"
     if rect.exists():
-        bgr = np.array(Image.open(rect).convert("RGB"))[:, :, ::-1]
-        return _jpeg(Image.fromarray(_tight_crop(bgr)[:, :, ::-1].copy()))
-    raw = config.PHOTOS_DIR / tid / f"{tid}_{pass_}.jpg"
-    if raw.exists():
-        return _jpeg(ImageOps.exif_transpose(Image.open(raw)).convert("RGB"))
+        # The offline CLI already produced the approved crop.
+        with Image.open(rect) as image:
+            return _jpeg(image.convert("RGB"))
     return None
 
 
@@ -132,7 +109,8 @@ def home():
 def health():
     idx = get_index()
     return {"status": "ok", "index_loaded": idx is not None,
-            "mode": None if idx is None else ("calibrated" if idx.threshold is not None else "advisory"),
+            "library_version": idx.library_version if idx else None,
+            "mode": None if idx is None else "advisory",
             "terminals_in_index": 0 if idx is None else int(len(idx.terminals)),
             "terminal_list_loaded": terminals_df() is not None}
 
@@ -143,14 +121,18 @@ def api_terminals():
     if df is None:
         return []
     cols = [c for c in ("terminal_id",) + META_COLS if c in df.columns]
-    sizes = library_sizes()
-    return [{**r, "size": sizes.get(r["terminal_id"])} for r in df[cols].to_dict("records")]
+    idx = get_index()
+    return [{**row, **coverage(idx, row["terminal_id"])} for row in df[cols].to_dict("records")
+            if idx is None or row["terminal_id"] in idx.terminals]
 
 
 @app.get("/api/thumb/{tid}/{pass_}")
 def api_thumb(tid: str, pass_: str):
     if not re.fullmatch(r"T\d{2,4}", tid) or not re.fullmatch(r"P[1-5]", pass_):
         raise HTTPException(404, "not found")
+    idx = get_index()
+    if not idx or not any(p["photo_id"] == f"{tid}_{pass_}" for p in idx.photos):
+        raise HTTPException(404, "No approved view")
     b = _thumb_bytes(tid, pass_)
     if b is None:
         raise HTTPException(404, "no photo for this view")
@@ -163,46 +145,65 @@ def api_mpn(mpn: str, maker: str | None = None):
     if df is None:
         raise HTTPException(503, "Terminal list not loaded: put data/terminals.csv in place (scripts/import_terminals.py).")
     res = lookup(df, mpn, maker)
-    entry = LOG.append("anonymous", {"type": "mpn_lookup", "query": mpn, "maker": maker, "result": res["kind"]})
+    idx = get_index()
+    entry = LOG.append("anonymous", {"type": "mpn_lookup", "query": mpn, "maker": maker,
+                                     "result": res, "library_version": idx.library_version if idx else None})
     return {**res, "reference": entry["payload"]["reference"]}
 
 
-@app.post("/api/identify")
+class Identification(BaseModel):
+    type: str
+    decision: str
+    calibrated: bool
+    candidates: list[dict]
+    input: str
+    model_id: str
+    variant: str
+    library_version: int
+    next_view: NextView | None
+    reference: str
+    markers: int
+    crop: str
+
+
+@app.post("/api/identify", response_model=Identification)
 async def api_identify(photo: UploadFile = File(...)):
     idx = get_index()
     if idx is None:
         raise HTTPException(503, "No library index yet. Run scripts/embed_photos.py then scripts/build_index.py.")
     raw = await photo.read()
-    img = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
-    size, used, markers, crop_b64 = None, "raw photo (no markers found)", 0, None
-    try:
-        from doppel.measure import crop_part, measure, rectify
+    from doppel.measure import crop_part, rectify
 
-        bgr = np.array(img)[:, :, ::-1].copy()
-        rect = rectify(bgr)
-        if rect is not None:
-            m = measure(rect)
-            if m:
-                size = {"length_mm": m.length_mm, "width_mm": m.width_mm, "note": m.note}
-            img = Image.fromarray(crop_part(rect)[:, :, ::-1])
-            markers = len(rect.markers_found)
-            used = f"rectified crop ({markers} markers)"
-            crop_b64 = "data:image/jpeg;base64," + base64.b64encode(_jpeg(img, 480)).decode()
-    except Exception as e:  # measurement must never block identification
-        used = f"raw photo (rectify failed: {e})"
+    try:
+        img = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+    except OSError as exc:
+        raise HTTPException(422, "Unreadable photo: retake") from exc
+    rect = rectify(np.array(img)[:, :, ::-1].copy())
+    if rect is None:
+        raise HTTPException(422, "Retake with all four mat markers visible")
+    # Demo capture guard against small printed marks near the work-area edge.
+    try:
+        img = Image.fromarray(crop_part(rect, min_span_mm=6)[:, :, ::-1])
+    except ValueError as exc:
+        raise HTTPException(422, "No part found on the mat: retake") from exc
+    markers = len(rect.markers_found)
+    crop_b64 = "data:image/jpeg;base64," + base64.b64encode(_jpeg(img, 480)).decode()
     vec = get_embedder().embed([img])[idx.variant]
-    r = idx.search(vec)[0]
-    r["candidates"] = [{**c, **meta_for(c["terminal_id"])} for c in r["candidates"] if c["confidence"] >= 0.05]
-    payload = {"type": "identify", "decision": r["decision"], "calibrated": r["calibrated"],
-               "candidates": r["candidates"], "size": size, "input": used, "model_id": idx.model_id,
-               "variant": idx.variant, "threshold": idx.threshold, "temperature": idx.temperature}
+    ranked = idx.search(vec, k=3)[0]["candidates"]
+    candidates = [{"terminal_id": c["terminal_id"], "score": c["score"], **meta_for(c["terminal_id"])}
+                  for c in ranked]
+    # A8 separation policy is deferred. No view has been established as discriminative.
+    payload = {"type": "identify", "library_version": idx.library_version, "next_view": None,
+               "decision": "advisory", "calibrated": False,
+               "candidates": candidates, "input": "rectified crop", "model_id": idx.model_id,
+               "variant": idx.variant}
     entry = LOG.append("anonymous", payload)  # NFR-R3: logged before it is shown
     return {**payload, "reference": entry["payload"]["reference"], "markers": markers, "crop": crop_b64}
 
 
 class Decision(BaseModel):
     check_reference: str
-    action: str                  # accept | pick | reject | escalate | not_in_stock
+    action: str                  # confirm | reject | escalate
     terminal_id: str | None = None
     condition: str | None = None  # loose | crimped | in housing (FR-6.8, O-1)
     reason: str | None = None
@@ -210,9 +211,18 @@ class Decision(BaseModel):
 
 @app.post("/api/decision")
 def api_decision(d: Decision):
-    if d.action not in {"accept", "pick", "reject", "escalate", "not_in_stock"}:
+    if d.action not in {"confirm", "reject", "escalate"}:
         raise HTTPException(422, "unknown action")
-    entry = LOG.append("anonymous", {"type": "decision", **d.model_dump()})
+    check = LOG.check(d.check_reference)
+    if not check or check["type"] != "identify":
+        raise HTTPException(422, "Unknown identification reference")
+    if d.action == "confirm":
+        if d.terminal_id not in {c["terminal_id"] for c in check["candidates"]}:
+            raise HTTPException(422, "Choose a ranked candidate")
+    elif d.terminal_id is not None:
+        raise HTTPException(422, "Only confirmation selects a terminal")
+    entry = LOG.append("anonymous", {"type": "decision", "library_version": check["library_version"],
+                                     **d.model_dump()})
     return {"ok": True, "reference": entry["payload"]["reference"]}
 
 

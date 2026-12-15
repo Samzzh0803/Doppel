@@ -25,13 +25,24 @@ def _hash(prev: str, i: int, t: str, actor: str, payload: dict) -> str:
 
 
 class DecisionLog:
-    def __init__(self, path: Path | str):
+    def __init__(self, path: Path | str, archive: Path | None = None):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.touch(exist_ok=True)
+        self.archive = archive
+
+    @staticmethod
+    def _read(path: Path) -> list[dict]:
+        if not path.exists():
+            return []
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+    def check(self, reference: str) -> dict | None:
+        with _lock:
+            return next((e["payload"] for e in self._entries()
+                         if e["payload"]["reference"] == reference), None)
 
     def _entries(self) -> list[dict]:
-        return [json.loads(l) for l in self.path.read_text().splitlines() if l.strip()]
+        return self._read(self.path)
 
     def append(self, actor: str, payload: dict) -> dict:
         with _lock:
@@ -39,11 +50,15 @@ class DecisionLog:
             i = len(entries) + 1
             prev = entries[-1]["hash"] if entries else GENESIS
             t = datetime.now(timezone.utc).isoformat()
-            ref = f"DPL-{t[:4]}-{i:06d}"
+            # References span sessions. Hash-chain positions remain local.
+            archived = self._read(self.archive) if self.archive else []
+            last = max((int(e["payload"]["reference"].rsplit("-", 1)[1])
+                        for e in archived + entries), default=0)
+            ref = f"DPL-{t[:4]}-{last + 1:06d}"
             payload = {**payload, "reference": ref}
             e = {"i": i, "t": t, "actor": actor, "payload": payload, "prev": prev,
                  "hash": _hash(prev, i, t, actor, payload)}
-            with open(self.path, "a") as f:
+            with open(self.path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(e, ensure_ascii=False) + "\n")
             return e
 
