@@ -5,7 +5,8 @@ fine up to tens of thousands of vectors (3,000 terminals x 5 views); FAISS only 
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -40,6 +41,9 @@ class LibraryIndex:
     temperature: float = 0.05    # set from calibration; placeholder until fitted
     threshold: float | None = None  # top-1 score below this -> "No verified match"
 
+    library_version: int | None = None
+    photos: list[dict] = field(default_factory=list)
+
     @property
     def terminals(self) -> np.ndarray:
         return np.array(sorted(set(self.ids.tolist())))
@@ -68,12 +72,15 @@ class LibraryIndex:
         return out
 
     def save(self, path: Path | str) -> None:
-        np.savez(path, vectors=self.vectors, ids=self.ids, variant=self.variant, model_id=self.model_id,
+        np.savez(path, snapshot=json.dumps([self.library_version, self.photos]),
+                 vectors=self.vectors, ids=self.ids, variant=self.variant, model_id=self.model_id,
                  temperature=self.temperature, threshold=np.nan if self.threshold is None else self.threshold)
 
     @classmethod
     def load(cls, path: Path | str) -> "LibraryIndex":
         z = np.load(path, allow_pickle=False)
+        version, photos = json.loads(str(z["snapshot"])) if "snapshot" in z else (None, [])
         thr = float(z["threshold"])
-        return cls(vectors=z["vectors"], ids=z["ids"], variant=str(z["variant"]), model_id=str(z["model_id"]),
+        return cls(library_version=version, photos=photos,
+                   vectors=z["vectors"], ids=z["ids"], variant=str(z["variant"]), model_id=str(z["model_id"]),
                    temperature=float(z["temperature"]), threshold=None if np.isnan(thr) else thr)

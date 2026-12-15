@@ -52,7 +52,7 @@ def main():
     config.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     out.to_csv(config.RESULTS_DIR / "measurements.csv", index=False)
     print(out.status.value_counts().to_string())
-    print("Sizes include the carrier strip where attached; ~8 px/mm source -> not 0.1 mm accurate.")
+    print("Sizes include the carrier strip where attached; ~17.4 px/mm source -> not 0.1 mm accurate.")
 
 
 if __name__ == "__main__":

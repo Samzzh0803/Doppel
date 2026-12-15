@@ -1,39 +1,39 @@
-"""Build the library index the app searches (library passes only; test passes never enter it).
+"""Build advisory enrolment v1 from the signed T4 mapping, excluding the frozen T5 set.
 
-Usage: python scripts/build_index.py results/emb_<...>.npz [--variant concat] [--out models/index.npz]
-       [--temperature T] [--threshold S]
-Without --threshold the app runs in ADVISORY mode (ranked candidates, never "Match"), as the SDS
-requires until enough calibration checks exist (SDS A7, O-14).
+Usage: python scripts/build_index.py results/emb_<model>_rectified.npz
 """
-from __future__ import annotations
-
 import argparse
+import csv
+import json
 import sys
 from pathlib import Path
 
-import numpy as np
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from doppel import config  # noqa: E402
-from doppel.embed import load_embeddings  # noqa: E402
-from doppel.index import LibraryIndex  # noqa: E402
+from doppel import config
+from doppel.embed import load_embeddings
+from doppel.library import build_library, session_records
+from select_holdout import select
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("npz", type=Path)
-    ap.add_argument("--variant", default=config.DEFAULT_VARIANT, choices=config.EMBED_VARIANTS)
-    ap.add_argument("--out", type=Path, default=config.MODELS_DIR / "index.npz")
-    ap.add_argument("--temperature", type=float, default=0.05)
-    ap.add_argument("--threshold", type=float, default=None)
-    a = ap.parse_args()
-    z = load_embeddings(a.npz)
-    lib = np.isin(z["passes"], config.LIBRARY_PASSES)
-    idx = LibraryIndex(z[a.variant][lib], z["ids"][lib], a.variant, str(z["model_id"]), a.temperature, a.threshold)
-    a.out.parent.mkdir(parents=True, exist_ok=True)
-    idx.save(a.out)
-    print(f"Index: {lib.sum()} views, {len(idx.terminals)} terminals, variant={a.variant}, "
-          f"mode={'calibrated' if a.threshold is not None else 'ADVISORY'} -> {a.out}")
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("npz", type=Path)
+    parser.add_argument("--variant", default=config.DEFAULT_VARIANT, choices=config.EMBED_VARIANTS)
+    parser.add_argument("--out", type=Path, default=config.MODELS_DIR / "index.npz")
+    args = parser.parse_args()
+    mapping = config.DATA_DIR / "session2_mapping.csv"
+    frozen = json.loads((config.RESULTS_DIR / "t5/held_out.json").read_text())
+    if frozen != select(mapping):
+        raise ValueError("Frozen T5 IDs disagree with the seeded selection")
+    with mapping.open(encoding="utf-8-sig", newline="") as f:
+        records = session_records(list(csv.DictReader(f)), set(frozen))
+    idx = build_library(load_embeddings(args.npz), records, set(frozen), args.variant)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.with_suffix(".photos.json").write_text(
+        json.dumps([p.model_dump(mode="json") for p in records], indent=2), encoding="utf-8")
+    idx.save(args.out)
+    print(f"Advisory v{idx.library_version}: {len(idx.photos)} photos, "
+          f"{len(idx.terminals)} terminals, {idx.variant}")
 
 
 if __name__ == "__main__":
