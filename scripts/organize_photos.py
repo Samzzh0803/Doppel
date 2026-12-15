@@ -1,7 +1,7 @@
 """Sort raw iPhone photos into data/photos/<Txx>/<Txx>_<Pn>.jpg using the QR pass cards.
 
 Shooting protocol: photograph the pass card (QR "DOPPEL|P1"), then every
-terminal in order T01 -> T41. A missing terminal gets the SKIP card photographed in its place.
+terminal in CSV row order. A missing terminal gets the SKIP card photographed in its place.
 "DOPPEL|END" (optional) closes a pass. Photos are processed in capture order (EXIF time, then name).
 
 Usage:
@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -98,6 +99,21 @@ def plan(raw: Path, terminal_ids: list[str]):
     return out, warnings
 
 
+def terminal_ids(n: int | None = None) -> list[str]:
+    """Use the actual sheet order. Only generate synthetic IDs without a sheet."""
+    meta = load_terminals()
+    if meta is None:
+        if n is None or n <= 0:
+            raise ValueError("Import terminals.csv or supply a positive --n")
+        return [f"T{i:02d}" for i in range(1, n + 1)]
+    if "terminal_id" not in meta or meta.empty:
+        raise ValueError("Expected terminal_id rows in terminals.csv")
+    ids = meta.terminal_id.tolist()
+    if len(set(ids)) != len(ids) or any(not re.fullmatch(r"T[0-9]{2,4}", t) for t in ids):
+        raise ValueError("Expected unique coded terminal IDs in terminals.csv")
+    return ids
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--raw", type=Path, default=config.RAW_DIR)
@@ -105,11 +121,10 @@ def main():
     ap.add_argument("--n", type=int, default=None, help="number of terminals if no terminals.csv")
     ap.add_argument("--apply", action="store_true")
     a = ap.parse_args()
-    meta = load_terminals()
-    if meta is not None and "terminal_id" in meta.columns:
-        tids = meta.terminal_id.tolist()
-    else:
-        tids = [f"T{i:02d}" for i in range(1, (a.n or config.N_TERMINALS_BATCH1) + 1)]
+    try:
+        tids = terminal_ids(a.n)
+    except ValueError as exc:
+        ap.error(str(exc))
     items, warnings = plan(a.raw, tids)
     for p, tid, ps in items:
         print(f"{p.name:>20} -> {tid}/{tid}_{ps}{p.suffix.lower()}")

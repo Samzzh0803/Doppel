@@ -37,7 +37,7 @@ def main():
     nq = (df.role == "query").sum()
     if nq == 0:
         print("\nNO TEST SET YET: only library passes exist. Any accuracy number now is provisional "
-              "(see run_eval.py --provisional). Shoot P3/P4 next.")
+              "(see run_eval.py --provisional). Shoot P4 next.")
     return 0
 
 

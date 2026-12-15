@@ -1,6 +1,6 @@
 """Evaluate retrieval from saved embeddings (SDS A12, Phase 1).
 
-Real mode (needs P3/P4):  library = P1,P2(,P5); test = P3,P4. This is the number you may report.
+Real mode (needs P4):  library = P1,P2,P3; test = P4. Requires contact-sheet approval.
 Provisional mode (only P1/P2 exist):  runs two stand-ins and labels them clearly:
   cross_face   query P2 vs library P1 (and P1 vs P2). Pessimistic: opposite faces of the part.
   self_check   library = P1+P2, query = the same photos -> must be 100%; only proves the pipeline runs.
@@ -43,7 +43,7 @@ def main():
     out = {"model_id": str(z["model_id"]), "variant": a.variant, "npz": a.npz.name, "results": []}
     config.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     if qry.any() and not a.provisional:
-        m, res = run(E, ids, lib, qry, "real: library P1/P2 vs test P3/P4")
+        m, res = run(E, ids, lib, qry, "real: library P1/P2/P3 vs test P4")
         out["results"].append(m)
         confusions(res).to_csv(config.RESULTS_DIR / f"confusions_{a.variant}.csv", index=False)
         os_df = open_set_eval(E[qry], ids[qry], E[lib], ids[lib])
@@ -52,7 +52,7 @@ def main():
         out["open_set_rows"] = int(len(os_df))
         tag = "real"
     else:
-        print("PROVISIONAL: no P3/P4 test photos. Numbers below are NOT accuracy estimates.")
+        print("PROVISIONAL: no P4 test photos. Numbers below are NOT accuracy estimates.")
         p1, p2 = passes == "P1", passes == "P2"
         for g, q, lab in [(p1, p2, "cross_face: library P1, query P2"),
                           (p2, p1, "cross_face: library P2, query P1")]:

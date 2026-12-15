@@ -25,11 +25,9 @@ EMBED_VARIANTS = ("cls", "patch_mean", "concat")
 DEFAULT_VARIANT = "concat"
 
 # --- Photo passes ------------------------------------------------------------
-# P1/P2: library (light A). P3/P4: test samples (light B, second piece or re-placed).
-# P5: optional extra library view. Never mix test passes into the library.
-LIBRARY_PASSES = ("P1", "P2", "P5")
-QUERY_PASSES = ("P3", "P4")
-N_TERMINALS_BATCH1 = 41
+# Session 2 evaluation split. P4 is the random throw.
+LIBRARY_PASSES = ("P1", "P2", "P3")
+QUERY_PASSES = ("P4",)
 
 # --- Decision rule -----------------------------------------------------------
 TOP_K = 3              # Farman: up to three options
