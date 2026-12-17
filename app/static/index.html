@@ -139,7 +139,7 @@
       throw new Error("Please log in again.");
     }
     let j = null; try { j = await r.json(); } catch(e) {}
-    if (!r.ok) throw new Error((j && (typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail))) || r.statusText);
+    if (!r.ok) throw Object.assign(new Error((j && (typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail))) || r.statusText), {status:r.status});
     return j;
   }
   async function loadHealth(){ try { S.health = await api("/health"); } catch(e) { S.health = null; } }
@@ -188,6 +188,10 @@
       `${img(S.c.url, "Your photo", 220)}<div class="spin" aria-hidden="true"></div>
       <p style="text-align:center">Finding the markers and comparing with the library…</p>
       <p class="small" style="text-align:center">The first search after starting the server takes longer while the model loads.</p>`}),
+
+    RETAKE: () => ({node:"Photo check", title:"Retake photo", body:
+      out("need", "Photo check", "Retake needed", esc(S.c.err)) +
+      btn("Retake photo", "shoot") + btn("Choose another photo", "pick", true)}),
 
     ERR: () => ({node:"Error", title:"Could not identify", body:
       out("none", "Error", "Search failed", esc(S.c.err)) + btn("Try again", "search") + btn("Retake", "startCaseKeep", true)}),
@@ -354,7 +358,7 @@
       history = ["home", "A"]; S.screen = "W"; render();
       const fd = new FormData(); fd.append("photo", S.c.file);
       try { S.c.res = await api("/api/identify", {method:"POST", body:fd}); S.screen = "G"; }
-      catch(e) { S.c.err = e.message; S.screen = "ERR"; }
+      catch(e) { S.c.err = e.message; S.screen = e.status === 422 ? "RETAKE" : "ERR"; }
       render();
     },
     pick0: () => choose(0), pick1: () => choose(1), pick2: () => choose(2),

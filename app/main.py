@@ -230,21 +230,17 @@ async def api_identify(request: Request, photo: UploadFile = File(...)):
     if idx is None:
         raise HTTPException(503, "No library index yet. Run scripts/embed_photos.py then scripts/build_index.py.")
     raw = await photo.read()
-    from doppel.measure import crop_part, rectify
+    from doppel.capture import Retake, live_crop
 
     try:
         img = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
     except OSError as exc:
         raise HTTPException(422, "Unreadable photo: retake") from exc
-    rect = rectify(np.array(img)[:, :, ::-1].copy())
-    if rect is None:
-        raise HTTPException(422, "Retake with all four mat markers visible")
-    # Demo capture guard against small printed marks near the work-area edge.
     try:
-        img = Image.fromarray(crop_part(rect, min_span_mm=6)[:, :, ::-1])
-    except ValueError as exc:
-        raise HTTPException(422, "No part found on the mat: retake") from exc
-    markers = len(rect.markers_found)
+        crop, markers = live_crop(np.array(img)[:, :, ::-1].copy())
+    except Retake as exc:
+        raise HTTPException(422, str(exc)) from exc
+    img = Image.fromarray(crop[:, :, ::-1])
     crop_b64 = "data:image/jpeg;base64," + base64.b64encode(_jpeg(img, 480)).decode()
     vec = get_embedder().embed([img])[idx.variant]
     ranked = idx.search(vec, k=3)[0]["candidates"]

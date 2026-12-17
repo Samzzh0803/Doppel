@@ -36,6 +36,8 @@ def test_api(tmp_path, monkeypatch):
 
 def test_demo_flow(tmp_path, monkeypatch):
     import io
+
+    import cv2
     from types import SimpleNamespace
 
     import numpy as np
@@ -68,7 +70,20 @@ def test_demo_flow(tmp_path, monkeypatch):
     assert empty.status_code == 422 and empty.json()["detail"] == "No part found on the mat: retake"
     rect.image[1209:1250, 250:295] = 0
     assert client.post("/api/identify", files=files).status_code == 422
+    before = log.path.read_bytes()
+    unreadable = client.post("/api/identify", files={"photo": ("broken.jpg", b"invalid")})
+    assert unreadable.status_code == 422 and "Unreadable photo" in unreadable.json()["detail"]
+    rect.image[500:1000, 500:1000] = (60, 90, 130)
+    blocked = client.post("/api/identify", files=files)
+    assert blocked.status_code == 422 and "No terminal detected" in blocked.json()["detail"]
+    rect.image[500:1000, 500:1000] = 255
     rect.image[700:750, 600:800] = 0
+    sharp = rect.image.copy()
+    rect.image = cv2.GaussianBlur(sharp, (51, 51), 8)
+    blurred = client.post("/api/identify", files=files)
+    assert blurred.status_code == 422 and "blurry" in blurred.json()["detail"]
+    assert log.path.read_bytes() == before
+    rect.image = sharp
     monkeypatch.setattr(m, "get_embedder", lambda: SimpleNamespace(embed=lambda _: {idx.variant: np.eye(4)[:1]}))
     for action in ("confirm", "reject", "escalate", "no_match"):
         result = client.post("/api/identify", files=files).json()
