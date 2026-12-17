@@ -191,6 +191,7 @@
         `<div class="h3">Up to three options</div>` +
         cands.map(candCard).join("") + diffTable(cands) +
 
+        btn("No verified match", "noMatch", true) +
         btn("Reject all, with a reason", "reject", true) +
         btn("Escalate to senior reviewer", "escalate", true) +
         `<div>${row("Library version", r.library_version)}${row("Check reference", r.reference)}${row("Model", (r.model_id || "").split("/").pop() + " · " + r.variant)}</div>`};
@@ -221,9 +222,10 @@
 
     Z: () => {
       const c = S.c, st = c.status; let body = "";
-      if (st === "Confirmed") body = out("match", "Logged", "In stock: " + (c.chosen.sap_no || c.chosen.terminal_id),
+      if (st === "Confirmed") body = out("match", "Logged", "You confirmed: " + (c.chosen.sap_no || c.chosen.terminal_id),
           esc(((c.chosen.maker || "") + " " + (c.chosen.mpn || "")).trim()) + ". Look this number up in SAP yourself; Doppel does not connect to SAP.") +
         (c.chosen.sap_no ? `<button type="button" class="btn sec" data-go="copySap">Copy SAP number</button><p class="small" id="copyMsg" role="status"></p>` : "");
+      if (st === "No verified match") body = out("neutral", "Logged", st, esc(c.message)) + btn("Look up an MPN", "startMpn");
       if (st === "Rejected") body = out("neutral", "Logged", "Rejected", "Reason: " + esc(c.reason) + ".");
       if (st === "Escalated") body = out("need", "Logged", "Escalated", "Share this reference with a senior reviewer.");
       return {node:"FR-9", title:"Check logged", body: body +
@@ -257,8 +259,8 @@
       const t = S.lib.sel;
       return {node:"Library · " + t.terminal_id, title:t.mpn || t.terminal_id, body:
         `<div class="grid2">${img(thumbUrl(t.terminal_id, "P1"), "P1", 160, t.terminal_id + " · library P1")}${img(thumbUrl(t.terminal_id, "P2"), "P2", 160, t.terminal_id + " · library P2")}</div>
-        <div class="h3">Enrolment coverage</div>
-        <div>${row("Approved views", t.approved_views.join(", ") || "None")}${row("Missing views", t.missing_views.join(", ") || "None")}</div>
+        <div class="h3">Enrolment coverage</div><p class="small">T4 identity sign-off only. View codes are provisional. No record is PD-Verified.</p>
+        <div>${row("Recorded views", t.approved_views.join(", ") || "None")}${row("Missing views", t.missing_views.join(", ") || "None")}</div>
         <div>${row("Code", t.terminal_id)}${row("SAP number", dash(t.sap_no))}${row("Part number", dash(t.part_no))}${row("MPN", dash(t.mpn))}${row("Maker", dash(t.maker))}${row("Local / imported", dash(t.local_or_imported))}
         ${row("Male/female", dash(t.gender))}${row("Plating", dash(t.plating))}${row("Sealed", dash(t.sealed))}${row("Wire range", dash(t.wire_range))}</div>
         <p class="small">Blank features are waiting for Thal's details sheet.</p>`};
@@ -318,6 +320,7 @@
       const r = await api("/api/decision", {method:"POST", headers:{"Content-Type":"application/json"},
         body: JSON.stringify({check_reference:c.res.reference, action, terminal_id:(c.chosen && c.chosen.terminal_id) || null, ...extra})});
       c.decisionRef = r.reference;
+      c.message = r.message;
     } catch(e) { alertBox("Could not log the decision: " + e.message); return false; }
     c.end = Date.now(); history = []; S.screen = "Z"; render(); return true;
   }
@@ -342,6 +345,7 @@
       S.c.status = "Confirmed"; decide("confirm", {condition:S.c.condition});
     },
 
+    noMatch: () => { S.c.chosen = null; S.c.status = "No verified match"; decide("no_match", {}); },
     reject: () => go("REJ"),
     rejectDo: () => { S.c.chosen = null; S.c.reason = document.getElementById("rejReason").value; const n = document.getElementById("rejNote").value;
       S.c.status = "Rejected"; decide("reject", {reason:S.c.reason + (n ? ": " + n : "")}); },

@@ -33,3 +33,9 @@ def test_tidy_drops_template_marker_row():
     assert df.part_no.tolist() == ["XY-1001", "XY-1002"]
     assert df.maker[0] == "Acme Electric" and df.supplier[0] == "Shop A"
     assert "Required Fields Done?" not in df.columns
+
+
+def test_or_separator_preserves_hyphenated_codes():
+    from doppel.mpn import split_numbers
+
+    assert split_numbers("XY-OR-1 OR ZZ-2") == ["XY-OR-1", "ZZ-2"]

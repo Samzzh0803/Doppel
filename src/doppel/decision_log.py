@@ -24,11 +24,15 @@ def _hash(prev: str, i: int, t: str, actor: str, payload: dict) -> str:
     return hashlib.sha256(f"{prev}|{i}|{t}|{actor}|{canon(payload)}".encode()).hexdigest()
 
 
+class AlreadyDecided(ValueError):
+    """The referenced check already has a final outcome."""
+
+
 class DecisionLog:
-    def __init__(self, path: Path | str, archive: Path | None = None):
+    def __init__(self, path: Path | str, archive: Path | str | None = None):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.archive = archive
+        self.archive = Path(archive) if archive else None
 
     @staticmethod
     def _read(path: Path) -> list[dict]:
@@ -47,6 +51,13 @@ class DecisionLog:
     def append(self, actor: str, payload: dict) -> dict:
         with _lock:
             entries = self._entries()
+            # Check and append under the same lock in the single-worker demo.
+            if payload.get("type") == "decision" and any(
+                e["payload"].get("type") == "decision"
+                and e["payload"].get("check_reference") == payload["check_reference"]
+                for e in entries
+            ):
+                raise AlreadyDecided("This check already has a final outcome.")
             i = len(entries) + 1
             prev = entries[-1]["hash"] if entries else GENESIS
             t = datetime.now(timezone.utc).isoformat()

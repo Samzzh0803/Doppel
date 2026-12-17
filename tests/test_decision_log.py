@@ -17,7 +17,7 @@ def test_archived_max_survives_restart(tmp_path):
                        '{"payload":{"reference":"DPL-2026-000003"}}\n')
     original = archive.read_bytes()
     for number in (17, 18):
-        log = DecisionLog(tmp_path / "active.jsonl", archive)
+        log = DecisionLog(tmp_path / "active.jsonl", str(archive))
         entry = log.append("pd", {"type": "identify"})
         assert entry["payload"]["reference"].endswith(f"-{number:06d}")
         assert log.verify() == (True, None)

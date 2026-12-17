@@ -32,7 +32,7 @@ def edit_distance(a: str, b: str) -> float:
 
 
 def split_numbers(value: str) -> list[str]:
-    return [v.strip() for v in re.split(r"/|\bOR\b", str(value), flags=re.I) if normalise(v)]
+    return [v.strip() for v in re.split(r"/|(?<!\S)OR(?!\S)", str(value), flags=re.I) if normalise(v)]
 
 
 def lookup(terminals: pd.DataFrame, mpn: str, maker: str | None = None, max_near: float = 2.0) -> dict:

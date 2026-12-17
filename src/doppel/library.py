@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from .index import LibraryIndex
 
-# Temporary quarantine until physical review. Applies to metadata and photos.
+# Temporary quarantine until physical review. Photos only. Catalogue lookup remains available.
 HOLDS = {"T04"}
 
 
@@ -29,6 +29,9 @@ class Photo(BaseModel):
     status: Literal["pending", "approved", "rejected"]
     check_ref: str | None = None
     library_version: int
+    approval_basis: str | None = None
+    view_provisional: bool = True
+    pd_verified: bool = False
     approved_by: str | None = None
     approved_at: str | None = None
 
@@ -39,7 +42,7 @@ class NextView(BaseModel):
     instruction_text: str
 
 
-def session_records(rows: list[dict], frozen: set[str]) -> list[Photo]:
+def session_records(rows: list[dict], frozen: set[str], clear_sides: set[str]) -> list[Photo]:
     """T4 signed off active identities on 15 Dec. P3 pose remains provisional."""
     photos = []
     for row in rows:
@@ -47,11 +50,12 @@ def session_records(rows: list[dict], frozen: set[str]) -> list[Photo]:
         if row["status"] != "active" or tid in frozen or capture == "P4":
             continue
         view = {"P1": View.TOP, "P2": View.BOTTOM,
-                "P3": View.EDGE if row["view"] == "side" else View.FLAT}[capture]
+                "P3": View.EDGE if row["view"] == "side" and tid in clear_sides else View.FLAT}[capture]
         held = tid in HOLDS
         photos.append(Photo(photo_id=f"{tid}_{capture}", terminal_id=tid, view=view,
                             source="enrolment_session2", library_version=1,
                             status="pending" if held else "approved",
+                            approval_basis=None if held else "identity sign-off T4, 2026-12-15",
                             approved_by=None if held else "Sameer",
                             approved_at=None if held else "2026-12-15"))
     return photos

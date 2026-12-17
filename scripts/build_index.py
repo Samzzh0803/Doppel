@@ -25,8 +25,11 @@ def main() -> None:
     frozen = json.loads((config.RESULTS_DIR / "t5/held_out.json").read_text())
     if frozen != select(mapping):
         raise ValueError("Frozen T5 IDs disagree with the seeded selection")
+    with (config.RESULTS_DIR / "p3_views.csv").open(encoding="utf-8-sig", newline="") as f:
+        clear_sides = {row["terminal_id"] for row in csv.DictReader(f)
+                       if row["real_side"] == "1" and row["review_requested"] == "0"}
     with mapping.open(encoding="utf-8-sig", newline="") as f:
-        records = session_records(list(csv.DictReader(f)), set(frozen))
+        records = session_records(list(csv.DictReader(f)), set(frozen), clear_sides)
     idx = build_library(load_embeddings(args.npz), records, set(frozen), args.variant)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.with_suffix(".photos.json").write_text(

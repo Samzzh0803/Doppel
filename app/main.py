@@ -8,7 +8,8 @@ Endpoints
   GET  /api/terminals          terminal list (only fields the UI needs)
   GET  /api/mpn?mpn=&maker=    MPN lookup (FR-7.5/7.6), logged
   POST /api/identify           photo upload -> require mat markers -> embed -> top-3, logged
-  POST /api/decision           user confirms / rejects / escalates (FR-6.8, FR-8), logged
+  POST /api/decision           user records a final outcome (FR-6.8/9, FR-8), logged
+  POST /api/correction         append a note citing the original decision (FR-9)
   GET  /api/log/verify         hash-chain check (NFR-D3)
   GET  /api/thumb/{tid}/{pass} library photo of a terminal (tight crop of the rectified view), for the UI
 Phase 1 shortcuts: no login yet (FR-1), JSONL log instead of PostgreSQL, numpy index.
@@ -32,7 +33,7 @@ from pydantic import BaseModel
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from doppel import config  # noqa: E402
 from doppel.data import load_terminals  # noqa: E402
-from doppel.decision_log import DecisionLog  # noqa: E402
+from doppel.decision_log import AlreadyDecided, DecisionLog  # noqa: E402
 from doppel.index import LibraryIndex  # noqa: E402
 from doppel.library import HOLDS, NextView, coverage
 from doppel.mpn import lookup  # noqa: E402
@@ -64,8 +65,7 @@ def get_embedder():
 
 
 def terminals_df():
-    df = load_terminals()
-    return None if df is None else df[~df.terminal_id.isin(HOLDS)]
+    return load_terminals()
 
 
 META_COLS = ("part_no", "sap_no", "mpn", "maker", "local_or_imported", "description", "supplier", "type",
@@ -123,7 +123,7 @@ def api_terminals():
     cols = [c for c in ("terminal_id",) + META_COLS if c in df.columns]
     idx = get_index()
     return [{**row, **coverage(idx, row["terminal_id"])} for row in df[cols].to_dict("records")
-            if idx is None or row["terminal_id"] in idx.terminals]
+            if row["terminal_id"] not in HOLDS and (idx is None or row["terminal_id"] in idx.terminals)]
 
 
 @app.get("/api/thumb/{tid}/{pass_}")
@@ -153,6 +153,7 @@ def api_mpn(mpn: str, maker: str | None = None):
 
 class Identification(BaseModel):
     type: str
+    enrolled_count: int
     decision: str
     calibrated: bool
     candidates: list[dict]
@@ -193,7 +194,8 @@ async def api_identify(photo: UploadFile = File(...)):
     candidates = [{"terminal_id": c["terminal_id"], "score": c["score"], **meta_for(c["terminal_id"])}
                   for c in ranked]
     # A8 separation policy is deferred. No view has been established as discriminative.
-    payload = {"type": "identify", "library_version": idx.library_version, "next_view": None,
+    payload = {"type": "identify", "enrolled_count": len(idx.terminals),
+                "library_version": idx.library_version, "next_view": None,
                "decision": "advisory", "calibrated": False,
                "candidates": candidates, "input": "rectified crop", "model_id": idx.model_id,
                "variant": idx.variant}
@@ -203,7 +205,7 @@ async def api_identify(photo: UploadFile = File(...)):
 
 class Decision(BaseModel):
     check_reference: str
-    action: str                  # confirm | reject | escalate
+    action: str                  # confirm | reject | escalate | no_match
     terminal_id: str | None = None
     condition: str | None = None  # loose | crimped | in housing (FR-6.8, O-1)
     reason: str | None = None
@@ -211,7 +213,7 @@ class Decision(BaseModel):
 
 @app.post("/api/decision")
 def api_decision(d: Decision):
-    if d.action not in {"confirm", "reject", "escalate"}:
+    if d.action not in {"confirm", "reject", "escalate", "no_match"}:
         raise HTTPException(422, "unknown action")
     check = LOG.check(d.check_reference)
     if not check or check["type"] != "identify":
@@ -221,8 +223,34 @@ def api_decision(d: Decision):
             raise HTTPException(422, "Choose a ranked candidate")
     elif d.terminal_id is not None:
         raise HTTPException(422, "Only confirmation selects a terminal")
-    entry = LOG.append("anonymous", {"type": "decision", "library_version": check["library_version"],
-                                     **d.model_dump()})
+    payload = {"type": "decision", "library_version": check["library_version"], **d.model_dump()}
+    if d.action == "no_match":
+        if "enrolled_count" not in check:
+            raise HTTPException(422, "Repeat the check to obtain library coverage")
+        payload["message"] = (
+            f"Not found in Doppel's library ({check['enrolled_count']} of ~3,000 terminals enrolled). "
+            "This is not a stock check: try MPN lookup or ask the warehouse before buying."
+        )
+    try:
+        entry = LOG.append("anonymous", payload)
+    except AlreadyDecided as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"ok": True, "reference": entry["payload"]["reference"], "message": payload.get("message")}
+
+
+class Correction(BaseModel):
+    original_reference: str
+    note: str
+
+
+@app.post("/api/correction")
+def api_correction(c: Correction):
+    original = LOG.check(c.original_reference)
+    if not original or original.get("type") != "decision" or not c.note.strip():
+        raise HTTPException(422, "Provide the original decision reference and a correction note")
+    entry = LOG.append("anonymous", {"type": "correction", **c.model_dump(),
+                                     "check_reference": original["check_reference"],
+                                     "library_version": original["library_version"]})
     return {"ok": True, "reference": entry["payload"]["reference"]}
 
 

@@ -41,8 +41,10 @@ def test_demo_flow(tmp_path, monkeypatch):
     df = pd.DataFrame({"terminal_id": ids, "mpn": ["XY-1 / ZZ-2", "XX OR ZZ-2", "FOR", "001"]})
     held = pd.DataFrame({"terminal_id": ["T04"], "mpn": ["HOLD"]})
     monkeypatch.setattr(m, "load_terminals", lambda: pd.concat([df, held], ignore_index=True))
-    assert "T04" not in m.terminals_df().terminal_id.tolist()
     client = TestClient(m.app)
+    lookup = client.get("/api/mpn", params={"mpn": "HOLD"}).json()
+    assert lookup["matches"][0]["terminal_id"] == "T04"
+    assert client.get("/api/thumb/T04/P1").status_code == 404
     image = io.BytesIO()
     Image.new("RGB", (50, 50)).save(image, "PNG")
     files = {"photo": ("a.png", image.getvalue())}
@@ -55,7 +57,7 @@ def test_demo_flow(tmp_path, monkeypatch):
     assert client.post("/api/identify", files=files).status_code == 422
     rect.image[700:750, 600:800] = 0
     monkeypatch.setattr(m, "get_embedder", lambda: SimpleNamespace(embed=lambda _: {idx.variant: np.eye(4)[:1]}))
-    for action in ("confirm", "reject", "escalate"):
+    for action in ("confirm", "reject", "escalate", "no_match"):
         result = client.post("/api/identify", files=files).json()
         assert result["next_view"] is None and result["library_version"] == 7
         assert result["decision"] == "advisory" and len(result["candidates"]) == 3
@@ -66,9 +68,33 @@ def test_demo_flow(tmp_path, monkeypatch):
         decision = client.post("/api/decision", json=body).json()
         assert log.check(decision["reference"])["library_version"] == 7
         assert log.check(decision["reference"])["action"] == action
+        if action == "no_match":
+            assert decision["message"] == (
+                "Not found in Doppel's library (4 of ~3,000 terminals enrolled). "
+                "This is not a stock check: try MPN lookup or ask the warehouse before buying."
+            )
+            assert log.check(decision["reference"])["message"] == decision["message"]
+        before = log.path.read_bytes()
+        second = {"check_reference": result["reference"], "action": "reject"}
+        assert client.post("/api/decision", json=second).status_code == 422
+        assert log.path.read_bytes() == before
+        correction = {"original_reference": decision["reference"], "note": "Correct condition to loose"}
+        ref = client.post("/api/correction", json=correction).json()["reference"]
+        assert log.check(ref)["original_reference"] == decision["reference"]
+        assert log.check(ref)["check_reference"] == result["reference"]
+        assert log.path.read_bytes().startswith(before)
+        assert client.post("/api/decision", json=second).status_code == 422
     for query in ("ZZ2 / FOR", "ZZ2 or FOR"):
         pair = client.get("/api/mpn", params={"mpn": query}).json()
         assert [len(c["matches"]) for c in pair["checks"]] == [2, 1]
         assert log.check(pair["reference"])["library_version"] == 7
         assert log.check(pair["reference"])["result"]["numbers"] == ["ZZ2", "FOR"]
     assert log.verify() == (True, None)
+
+
+def test_next_view_serialization():
+    from doppel.library import NextView, View
+
+    view = NextView(view_code=View.CRIMP, reference_photo_id="sample", instruction_text="Wire end toward you")
+    assert view.model_dump(mode="json") == {"view_code": "crimp_end", "reference_photo_id": "sample",
+                                            "instruction_text": "Wire end toward you"}

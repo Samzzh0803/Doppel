@@ -8,11 +8,14 @@ from scripts.select_holdout import select
 def test_approved_only_and_frozen_set(tmp_path):
     ids = ["T01", "T02", "T03", "T04", "T05", "T06", "T07"]
     passes = ["P1", "P2", "P3", "P1", "P4", "P2", "P3"]
-    rows = [{"slot": t, "pass": p, "status": "active", "view": "side" if t == "T03" else "flat_P2"}
+    rows = [{"slot": t, "pass": p, "status": "active", "view": "side" if t in {"T03", "T07"} else "flat_P2"}
             for t, p in zip(ids, passes)]
     frozen = {"T06"}
-    records = session_records(rows, frozen)
+    records = session_records(rows, frozen, {"T03"})
     assert records[2].view == View.EDGE and records[-1].view == View.FLAT
+    assert records[2].approval_basis == "identity sign-off T4, 2026-12-15"
+    assert all(p.view_provisional and not p.pd_verified for p in records)
+    assert records[3].approval_basis is None
     assert records[3].status == "pending"
     records[0].status = "pending"
     records[1].status = "rejected"
