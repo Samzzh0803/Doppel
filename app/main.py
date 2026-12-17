@@ -12,7 +12,7 @@ Endpoints
   POST /api/correction         append a note citing the original decision (FR-9)
   GET  /api/log/verify         hash-chain check (NFR-D3)
   GET  /api/thumb/{tid}/{pass} library photo of a terminal (tight crop of the rectified view), for the UI
-Phase 1 shortcuts: no login yet (FR-1), JSONL log instead of PostgreSQL, numpy index.
+Phase 1 shortcuts: local sessions (FR-1), JSONL log instead of PostgreSQL, numpy index.
 """
 from __future__ import annotations
 
@@ -24,13 +24,15 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from doppel.auth import PUBLIC, TTL, Auth, allowed
 from doppel import config  # noqa: E402
 from doppel.data import load_terminals  # noqa: E402
 from doppel.decision_log import AlreadyDecided, DecisionLog  # noqa: E402
@@ -44,6 +46,61 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 INDEX_PATH = config.MODELS_DIR / "index.npz"
 LOG = DecisionLog(config.DATA_DIR / "decision_log.jsonl",
                   config.DATA_DIR / "archive/session1/decision_log.jsonl")
+
+
+AUTH = Auth(config.DATA_DIR / "users.json")
+COOKIE = "doppel_session"
+
+
+@app.middleware("http")
+async def require_login(request: Request, call_next):
+    path = request.scope["path"]
+    if (request.method, path) in PUBLIC or path.startswith("/static/"):
+        return await call_next(request)
+    identity = AUTH.identity(request.cookies.get(COOKIE, ""))
+    if not identity:
+        return JSONResponse({"detail": "Login required"}, status_code=401)
+    if not allowed(request.method, path, identity["role"]):
+        return JSONResponse({"detail": "Forbidden"}, status_code=403)
+    request.state.identity = identity
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.post("/api/login")
+async def login(request: Request, response: Response):
+    # Avoid validation errors echoing credentials.
+    try:
+        credentials = await request.json()
+    except ValueError:
+        credentials = None
+    if not isinstance(credentials, dict):
+        raise HTTPException(401, "Wrong username or password")
+    username = credentials.get("username")
+    password = credentials.get("password")
+    token = None
+    if isinstance(username, str) and isinstance(password, str):
+        token = await run_in_threadpool(AUTH.login, username, password)
+    if not token:
+        raise HTTPException(401, "Wrong username or password")
+    AUTH.logout(request.cookies.get(COOKIE, ""))
+    response.set_cookie(COOKIE, token, max_age=TTL, httponly=True, samesite="strict",
+                        secure=request.url.scheme == "https")
+    response.headers["Cache-Control"] = "no-store"
+    return AUTH.identity(token)
+
+
+@app.get("/api/session")
+def session(request: Request):
+    return request.state.identity
+
+
+@app.post("/api/logout")
+def logout(request: Request, response: Response):
+    AUTH.logout(request.cookies[COOKIE])
+    response.delete_cookie(COOKIE, httponly=True, samesite="strict")
+    return {"ok": True}
 
 
 @lru_cache(maxsize=1)
@@ -140,13 +197,13 @@ def api_thumb(tid: str, pass_: str):
 
 
 @app.get("/api/mpn")
-def api_mpn(mpn: str, maker: str | None = None):
+def api_mpn(request: Request, mpn: str, maker: str | None = None):
     df = terminals_df()
     if df is None:
         raise HTTPException(503, "Terminal list not loaded: put data/terminals.csv in place (scripts/import_terminals.py).")
     res = lookup(df, mpn, maker)
     idx = get_index()
-    entry = LOG.append("anonymous", {"type": "mpn_lookup", "query": mpn, "maker": maker,
+    entry = LOG.append(request.state.identity["username"], {"type": "mpn_lookup", "query": mpn, "maker": maker,
                                      "result": res, "library_version": idx.library_version if idx else None})
     return {**res, "reference": entry["payload"]["reference"]}
 
@@ -168,7 +225,7 @@ class Identification(BaseModel):
 
 
 @app.post("/api/identify", response_model=Identification)
-async def api_identify(photo: UploadFile = File(...)):
+async def api_identify(request: Request, photo: UploadFile = File(...)):
     idx = get_index()
     if idx is None:
         raise HTTPException(503, "No library index yet. Run scripts/embed_photos.py then scripts/build_index.py.")
@@ -199,7 +256,7 @@ async def api_identify(photo: UploadFile = File(...)):
                "decision": "advisory", "calibrated": False,
                "candidates": candidates, "input": "rectified crop", "model_id": idx.model_id,
                "variant": idx.variant}
-    entry = LOG.append("anonymous", payload)  # NFR-R3: logged before it is shown
+    entry = LOG.append(request.state.identity["username"], payload)  # NFR-R3: logged before it is shown
     return {**payload, "reference": entry["payload"]["reference"], "markers": markers, "crop": crop_b64}
 
 
@@ -212,7 +269,7 @@ class Decision(BaseModel):
 
 
 @app.post("/api/decision")
-def api_decision(d: Decision):
+def api_decision(request: Request, d: Decision):
     if d.action not in {"confirm", "reject", "escalate", "no_match"}:
         raise HTTPException(422, "unknown action")
     check = LOG.check(d.check_reference)
@@ -232,7 +289,7 @@ def api_decision(d: Decision):
             "This is not a stock check: try MPN lookup or ask the warehouse before buying."
         )
     try:
-        entry = LOG.append("anonymous", payload)
+        entry = LOG.append(request.state.identity["username"], payload)
     except AlreadyDecided as exc:
         raise HTTPException(422, str(exc)) from exc
     return {"ok": True, "reference": entry["payload"]["reference"], "message": payload.get("message")}
@@ -244,11 +301,11 @@ class Correction(BaseModel):
 
 
 @app.post("/api/correction")
-def api_correction(c: Correction):
+def api_correction(request: Request, c: Correction):
     original = LOG.check(c.original_reference)
     if not original or original.get("type") != "decision" or not c.note.strip():
         raise HTTPException(422, "Provide the original decision reference and a correction note")
-    entry = LOG.append("anonymous", {"type": "correction", **c.model_dump(),
+    entry = LOG.append(request.state.identity["username"], {"type": "correction", **c.model_dump(),
                                      "check_reference": original["check_reference"],
                                      "library_version": original["library_version"]})
     return {"ok": True, "reference": entry["payload"]["reference"]}

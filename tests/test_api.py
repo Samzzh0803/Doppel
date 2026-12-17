@@ -3,12 +3,25 @@ import importlib
 import pandas as pd
 from fastapi.testclient import TestClient
 
+def admin_client(m, tmp_path, monkeypatch):
+    import secrets
+    from doppel.auth import Auth, set_password
+
+    auth = Auth(tmp_path / "users.json")
+    monkeypatch.setattr(m, "AUTH", auth)
+    password = secrets.token_urlsafe()
+    set_password(auth.path, "admin", "admin", password)
+    client = TestClient(m.app)
+    assert client.post("/api/login", json={"username": "admin", "password": password}).status_code == 200
+    return client
+
+
 def test_api(tmp_path, monkeypatch):
     monkeypatch.setenv("DOPPEL_DATA", str(tmp_path)); monkeypatch.setenv("DOPPEL_MODELS", str(tmp_path))
     import doppel.config as c; importlib.reload(c)
     pd.DataFrame({"terminal_id": ["T01"], "sap_no": ["1"], "mpn": ["XY-1"], "maker": ["M"]}).to_csv(tmp_path / "terminals.csv", index=False)
     import app.main as m; importlib.reload(m)
-    cl = TestClient(m.app)
+    cl = admin_client(m, tmp_path, monkeypatch)
     h = cl.get("/health").json()
     assert h["index_loaded"] is False and h["terminal_list_loaded"] is True
     r = cl.get("/api/mpn", params={"mpn": "xy1"}).json()
@@ -41,7 +54,7 @@ def test_demo_flow(tmp_path, monkeypatch):
     df = pd.DataFrame({"terminal_id": ids, "mpn": ["XY-1 / ZZ-2", "XX OR ZZ-2", "FOR", "001"]})
     held = pd.DataFrame({"terminal_id": ["T04"], "mpn": ["HOLD"]})
     monkeypatch.setattr(m, "load_terminals", lambda: pd.concat([df, held], ignore_index=True))
-    client = TestClient(m.app)
+    client = admin_client(m, tmp_path, monkeypatch)
     lookup = client.get("/api/mpn", params={"mpn": "HOLD"}).json()
     assert lookup["matches"][0]["terminal_id"] == "T04"
     assert client.get("/api/thumb/T04/P1").status_code == 404
@@ -89,6 +102,25 @@ def test_demo_flow(tmp_path, monkeypatch):
         assert [len(c["matches"]) for c in pair["checks"]] == [2, 1]
         assert log.check(pair["reference"])["library_version"] == 7
         assert log.check(pair["reference"])["result"]["numbers"] == ["ZZ2", "FOR"]
+    assert log.verify() == (True, None)
+    assert {entry["actor"] for entry in log._entries()} == {"admin"}
+
+    import secrets
+    from doppel.auth import set_password
+
+    for username, role in [("viewer1", "user"), ("engineer1", "pd_engineer")]:
+        password = secrets.token_urlsafe()
+        set_password(m.AUTH.path, username, role, password)
+        assert client.post("/api/login", json={"username": username, "password": password}).status_code == 200
+        if role == "user":
+            result = client.post("/api/identify", files=files).json()
+            assert log._entries()[-1]["actor"] == username
+            assert client.get("/api/mpn", params={"mpn": "XY1"}).status_code == 200
+            assert log._entries()[-1]["actor"] == username
+        else:
+            body = {"check_reference": result["reference"], "action": "reject"}
+            assert client.post("/api/decision", json=body).status_code == 200
+            assert log._entries()[-1]["actor"] == username
     assert log.verify() == (True, None)
 
 

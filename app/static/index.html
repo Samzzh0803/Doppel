@@ -116,7 +116,7 @@
   const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const dash = v => (v === undefined || v === null || v === "") ? "—" : v;
 
-  const S = {screen:"home", health:null, terms:null, c:null, m:{maker:"", mpn:"", res:null}, lib:{q:"", sel:null}};
+  const S = {account:null, screen:"login", health:null, terms:null, c:null, m:{maker:"", mpn:"", res:null}, lib:{q:"", sel:null}};
   let history = [];
 
   function freshCase(){ return {file:null, url:null, res:null, chosen:null, status:null, decisionRef:null, reason:"", start:Date.now(), end:null}; }
@@ -134,6 +134,10 @@
 
   async function api(url, opts){
     const r = await fetch(url, opts);
+    if (r.status === 401 && S.account && url !== "/api/login") {
+      location.replace("/");
+      throw new Error("Please log in again.");
+    }
     let j = null; try { j = await r.json(); } catch(e) {}
     if (!r.ok) throw new Error((j && (typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail))) || r.statusText);
     return j;
@@ -149,8 +153,16 @@
 
   /* ---------- screens ---------- */
   const screens = {
+    login: () => ({node:"Doppel", title:"Log in", body:
+      `<form id="loginForm" class="stack" method="post">
+        <label class="f">Username<input name="username" autocomplete="username" autocapitalize="none" required></label>
+        <label class="f">Password<input name="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit" class="btn">Log in</button>
+        <div id="loginError" role="alert"></div>
+      </form>`}),
     home: () => ({node:"Home", title:"Doppel", body:
-      `<p>Check whether Thal already stocks a terminal before PD buys it.</p>
+      `<div>${row("Signed in as", S.account.username)}${row("Role", S.account.role)}</div>
+      <p>Check whether Thal already stocks a terminal before PD buys it.</p>
       <button type="button" class="entry" data-go="startCase"><span class="t">Identify from a sample</span><span class="d">Photograph the terminal on the marker mat. See up to three options with their library photos.</span><span class="s">UC-1 · FR-3 to FR-6</span></button>
       <button type="button" class="entry" data-go="startMpn"><span class="t">Look up an MPN</span><span class="d">Type a manufacturer part number and see whether it is in Thal's terminal list.</span><span class="s">FR-7.5 · FR-7.6</span></button>
       <button type="button" class="entry" data-go="startLib"><span class="t">Browse the stock library</span><span class="d">See every enrolled terminal with its photos and details.</span><span class="s">${S.health ? esc(S.health.terminals_in_index || 0) + " terminals" : "Library"}</span></button>
@@ -158,7 +170,7 @@
       ${S.health && !S.health.index_loaded ? out("need", "Setup", "No library index yet", "Run scripts/embed_photos.py and scripts/build_index.py on the laptop.") : ""}
       ${S.health && S.health.mode === "advisory" ? `<div class="note">Advisory mode: Doppel ranks the options for review. A PD engineer decides every answer.</div>` : ""}
       ${!S.health ? out("none", "Server", "Cannot reach the Doppel server", "Check the laptop is running and the phone is on the same Wi-Fi.") : ""}
-      ${btn("About and log check", "about", true)}`}),
+      ${btn("About and log check", "about", true)}${btn("Log out", "logout", true)}`}),
 
     A: () => ({node:"UC-1 · FR-3", title:"Identify from a sample", body:
       `<p>Put the terminal in the white area of the marker mat. Keep all four black squares in the frame. Hold the phone straight down, about 30 cm above the mat.</p>
@@ -191,9 +203,11 @@
         `<div class="h3">Up to three options</div>` +
         cands.map(candCard).join("") + diffTable(cands) +
 
-        btn("No verified match", "noMatch", true) +
+        (S.account.role === "user"
+          ? '<div class="note">Viewer login: a PD engineer records the decision.</div>'
+          : btn("No verified match", "noMatch", true) +
         btn("Reject all, with a reason", "reject", true) +
-        btn("Escalate to senior reviewer", "escalate", true) +
+        btn("Escalate to senior reviewer", "escalate", true)) +
         `<div>${row("Library version", r.library_version)}${row("Check reference", r.reference)}${row("Model", (r.model_id || "").split("/").pop() + " · " + r.variant)}</div>`};
     },
 
@@ -280,7 +294,7 @@
         <div class="small">${esc(c.terminal_id)}${c.local_or_imported ? " · " + esc(c.local_or_imported) : ""}</div></div></div>
 
         <div class="small">Similarity ${c.score.toFixed(3)}</div>
-      ${btn("Choose option " + (i + 1), "pick" + i, i > 0, ' style="min-height:44px"')}
+      ${S.account.role === "user" ? "" : btn("Choose option " + (i + 1), "pick" + i, i > 0, ' style="min-height:44px"')}
     </div>`;
   }
 
@@ -327,6 +341,10 @@
   function alertBox(msg){ const m = document.getElementById("main"); m.insertAdjacentHTML("afterbegin", out("none", "Error", "Not saved", esc(msg))); m.scrollTop = 0; }
 
   const actions = {
+    logout: async () => {
+      try { await api("/api/logout", {method:"POST"}); location.replace("/"); }
+      catch(e) { alertBox("Logout failed. Try again."); }
+    },
     home: () => { history = []; S.screen = "home"; loadHealth().then(render); },
     startCase: () => { S.c = freshCase(); history = ["home"]; S.screen = "A"; render(); },
     startCaseKeep: () => { const st = S.c ? S.c.start : Date.now(); S.c = freshCase(); S.c.start = st; history = ["home"]; S.screen = "A"; render(); },
@@ -383,7 +401,7 @@
     const homeIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>';
     app.innerHTML =
       `<header>${showBack ? `<button type="button" class="iconbtn" data-go="__back" aria-label="Back">${backIcon}</button>`
-                          : (S.screen !== "home" ? `<button type="button" class="iconbtn" data-go="home" aria-label="Home">${homeIcon}</button>` : "")}
+                          : (S.account && S.screen !== "home" ? `<button type="button" class="iconbtn" data-go="home" aria-label="Home">${homeIcon}</button>` : "")}
         <div class="htext"><div class="node">${esc(s.node)}</div><div class="title">${esc(s.title)}</div></div>
         <span class="pill">${esc(modePill())}</span></header>
       <main id="main" tabindex="-1">${s.body}</main>`;
@@ -393,6 +411,22 @@
   }
 
   function bind(){
+    const login = document.getElementById("loginForm");
+    if (login) login.addEventListener("submit", async e => {
+      e.preventDefault();
+      const button = login.querySelector("button");
+      button.disabled = true;
+      try {
+        S.account = await api("/api/login", {method:"POST", headers:{"Content-Type":"application/json"},
+          body: JSON.stringify(Object.fromEntries(new FormData(login)))});
+        S.screen = "home";
+        render();
+      } catch(e) {
+        login.elements.password.value = "";
+        document.getElementById("loginError").textContent = e.message;
+        button.disabled = false;
+      }
+    });
     const mf = document.getElementById("mpnForm");
     if (mf) mf.addEventListener("submit", async e => {
       e.preventDefault();
@@ -418,7 +452,13 @@
   });
   zoom.addEventListener("click", () => { zoom.hidden = true; });
 
-  loadHealth().then(render);
+  async function start(){
+    await loadHealth();
+    try { S.account = await api("/api/session"); S.screen = "home"; }
+    catch(e) { S.screen = "login"; }
+    render();
+  }
+  start();
 })();
 </script>
 </body>
