@@ -10,6 +10,8 @@ Endpoints
   POST /api/identify           photo upload -> require mat markers -> embed -> top-3, logged
   POST /api/decision           user records a final outcome (FR-6.8/9, FR-8), logged
   POST /api/correction         append a note citing the original decision (FR-9)
+  GET  /api/log/recent         latest five photo checks (FR-9)
+  GET  /api/log/check          reopen pending photo check by reference (FR-6)
   GET  /api/log/verify         hash-chain check (NFR-D3)
   GET  /api/thumb/{tid}/{pass} library photo of a terminal (tight crop of the rectified view), for the UI
 Phase 1 shortcuts: local sessions (FR-1), JSONL log instead of PostgreSQL, numpy index.
@@ -336,7 +338,8 @@ def open_check(reference: str) -> dict:
             raise HTTPException(409, "This check already has a final outcome.")
         if "enrolled_count" not in check:
             raise HTTPException(409, "Repeat the check to obtain library coverage")
-        fields = ("terminal_id", "sap_no", "part_no", "maker", "mpn", "gender", "sealed", "plating")
+        fields = ("terminal_id", "sap_no", "part_no", "maker", "mpn", "gender",
+                  "sealed", "plating", "local_or_imported")
         return {"reference": reference, "enrolled_count": check["enrolled_count"],
                 "next_view": None, "candidates": [
                     {k: c[k] for k in fields if k in c} for c in check["candidates"]]}

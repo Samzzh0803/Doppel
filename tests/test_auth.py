@@ -124,3 +124,15 @@ def test_check_history(demo, role):
     assert client.get(recent).json() == [{"reference": ref, "time": entry["t"],
                                           "action": "confirm", "sap_no": "1001"}]
     assert log.check(ref)["candidates"][0]["score"] == 0.8
+
+
+def test_recent_photo_checks_are_bounded_and_newest_first(demo):
+    client, store, log = demo
+    client.post("/api/login", json=create(store, "admin"))
+    assert client.get("/api/log/recent").json() == []
+    refs = [log.append("user", {"type": "identify", "candidates": []})["payload"]["reference"]
+            for _ in range(6)]
+    log.append("user", {"type": "mpn_lookup", "query": "XY-1"})
+    response = client.get("/api/log/recent")
+    assert response.headers["cache-control"] == "no-store"
+    assert [row["reference"] for row in response.json()] == list(reversed(refs[-5:]))

@@ -4,466 +4,963 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Doppel</title>
-<!-- Phase-1 phone UI. Layout and wording follow the team's prototype ("Terminal identification app prototype"),
-     wired to the real API in app/main.py. Advisory mode: never says "Match" without a fitted threshold. -->
+<link rel="icon" href="data:,">
 <style>
-  :root{
-    --bg:#0b0d11; --surface:#15181e; --surface2:#1d2129; --border:#2f3540;
-    --text:#e8eaed; --muted:#aab1bd; --primary:#6ea2ff; --primaryText:#0a1426;
-  }
-  *{box-sizing:border-box}
-  [hidden]{display:none!important}
-  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
-    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
-  body{display:flex;align-items:center;justify-content:center;min-height:100vh}
-  .phone{width:390px;height:844px;max-height:calc(100vh - 32px);background:var(--surface);
-    border:10px solid #000;border-radius:44px;box-shadow:0 0 0 1px #2a2f38,0 20px 60px rgba(0,0,0,.6);
-    display:flex;flex-direction:column;overflow:hidden;position:relative}
-  @media (max-width:500px){
-    body{display:block}
-    .phone{width:100%;height:100vh;height:100dvh;max-height:none;border:0;border-radius:0;box-shadow:none;
-      padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-  }
-  header{display:flex;align-items:center;gap:8px;padding:14px 12px 12px;border-bottom:1px solid var(--border);background:var(--surface2)}
-  .iconbtn{width:44px;height:44px;flex:none;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--text);
-    display:flex;align-items:center;justify-content:center;cursor:pointer}
-  button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
-  .htext{flex:1;min-width:0}
-  .node{font-size:12px;color:var(--muted)}
-  .title{font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .pill{font-size:11px;font-weight:600;color:var(--text);background:#262b34;border:1px solid #444b57;border-radius:999px;padding:3px 8px;white-space:nowrap}
-  main{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px}
-  main:focus{outline:none}
-  p{margin:0;font-size:15px;line-height:1.5}
-  .small{font-size:13px;color:var(--muted)}
-  .h2{font-size:18px;font-weight:700}
-  .h3{font-size:15px;font-weight:700}
-  .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;padding:0 16px;border-radius:12px;
-    font-size:16px;font-weight:600;cursor:pointer;border:1px solid var(--primary);background:var(--primary);color:var(--primaryText);font-family:inherit;text-align:center}
-  .btn.sec{background:transparent;color:var(--text);border-color:#596171}
-  .btn.slim{min-height:44px;font-size:15px}
-  .btn[disabled]{background:#262a31;color:#8a919c;border:1px dashed #555c68;cursor:not-allowed}
-  .ph{background:#2a2e36;border:1px dashed #555c68;border-radius:10px;display:flex;align-items:center;justify-content:center;
-    text-align:center;color:var(--muted);font-size:13px;padding:0;overflow:hidden;position:relative}
-  .ph img{width:100%;height:100%;object-fit:contain;display:block;background:#f2f2f2}
-  .ph .cap{position:absolute;left:6px;bottom:6px;font-size:11px;font-weight:600;background:rgba(0,0,0,.65);color:#fff;padding:2px 6px;border-radius:6px}
-  .row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);font-size:15px}
-  .row span:first-child{color:var(--muted)}
-  .row span:last-child{font-weight:600;text-align:right;overflow-wrap:anywhere}
-  .note{font-size:13px;line-height:1.45;color:var(--muted);padding:10px 12px;background:#1a1e25;border:1px solid var(--border);border-radius:10px}
-  .out{border-radius:12px;padding:12px 14px;border:2px solid}
-  .out .lab{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
-  .out .val{font-size:22px;font-weight:800}
-  .out .sub{font-size:14px;margin-top:4px;line-height:1.45}
-  .out.match{background:#10261a;border-color:#3fae6a;color:#c3ebd1}
-  .out.need{background:#2d2110;border-color:#d38b1f;color:#f6dbae}
-  .out.none{background:#311515;border-color:#e0574f;color:#f6c6c3}
-  .out.neutral{background:#1f232b;border-color:#7b8494;color:var(--text)}
-  .cand{border:1px solid var(--border);border-radius:12px;padding:10px;background:var(--surface2);display:flex;flex-direction:column;gap:8px}
-  .cand.top{border-color:#5d7fb8}
-  .chead{display:flex;gap:10px;align-items:flex-start}
-  .rank{font-size:20px;font-weight:800;width:22px;flex:none;text-align:center}
-  .thumbs{display:flex;gap:6px;flex:none}
-  .thumb{width:64px;height:64px;flex:none;cursor:zoom-in;border-style:solid}
-  .cmeta{display:flex;flex-direction:column;gap:2px;font-size:14px;min-width:0;overflow-wrap:anywhere}
-  .conf{display:flex;flex-direction:column;gap:4px}
-  .conf .lbl{display:flex;justify-content:space-between;font-size:14px}
-  .bar{height:8px;background:#2a2f38;border-radius:99px;overflow:hidden}
-  .bar i{display:block;height:100%;background:#8fb4ff}
-  .diff{width:100%;border-collapse:collapse;font-size:13px}
-  .diff th,.diff td{border-bottom:1px solid var(--border);padding:7px 4px;text-align:left;vertical-align:top}
-  .diff th{color:var(--muted);font-weight:600}
-  .diff td.d{font-weight:800;color:#ffd08a}
-  .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-  .entry{display:flex;flex-direction:column;gap:4px;padding:14px;border:1px solid #3b4454;border-radius:14px;background:var(--surface2);
-    color:var(--text);text-align:left;cursor:pointer;font-family:inherit;width:100%}
-  .entry[disabled]{opacity:.55;cursor:not-allowed}
-  .entry .t{font-size:17px;font-weight:700;color:var(--primary)}
-  .entry .d{font-size:14px;color:var(--text)}
-  .entry .s{font-size:12px;color:var(--muted)}
-  .tile{display:flex;flex-direction:column;gap:4px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:6px;cursor:pointer;color:var(--text);font-family:inherit;text-align:left}
-  .tile .ph{height:84px;border-style:solid}
-  .tile b{font-size:13px}
-  label.f{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
-  input[type=text],select,textarea{min-height:48px;padding:0 12px;border:1px solid #596171;border-radius:10px;font-size:16px;background:#101318;color:var(--text);font-family:inherit;width:100%}
-  textarea{padding:10px 12px;min-height:80px}
-  fieldset{border:1px solid var(--border);border-radius:10px;padding:8px 12px;margin:0}
-  legend{font-size:14px;font-weight:600;padding:0 4px}
-  .radio{display:flex;flex-wrap:wrap;gap:4px 18px}
-  .radio label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px}
-  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-  .stack{display:flex;flex-direction:column;gap:10px}
-  .spin{width:28px;height:28px;border:3px solid #444b57;border-top-color:var(--primary);border-radius:50%;animation:sp 1s linear infinite;margin:8px auto}
-  @keyframes sp{to{transform:rotate(360deg)}}
-  @media (prefers-reduced-motion:reduce){.spin{animation:none}}
-  #zoom{position:fixed;inset:0;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;z-index:20;padding:16px;cursor:zoom-out}
-  #zoom img{max-width:100%;max-height:85vh;object-fit:contain;background:#f2f2f2;border-radius:8px}
-  #zoom div{color:#fff;font-size:14px}
-</style>
+/* =====================================================================
+   1. DESIGN TOKENS (single source of truth)
+   ===================================================================== */
+:root{
+  /* brand */
+  --primary:#1D3FAE; --primary-hover:#162F85; --primary-subtle:#EEF2FF; --on-primary:#FFFFFF;
+  --secondary:#334155; --accent:#0E7490; --accent-on-dark:#22D3EE;
+  /* surfaces */
+  --bg:#F7F8FA; --card:#FFFFFF; --sunken:#F1F5F9; --camera:#0B0F14;
+  --border:#E2E8F0; --border-strong:#7D8BA0; --mat:#FBFBF8; --bezel:#11151B;
+  /* text */
+  --text:#0F172A; --text-2:#475569; --text-3:#5B6B7F; --text-on-camera:#FFFFFF;
+  /* status: candidates · need another view · not found · error · logged */
+  --cand:#1D3FAE;   --cand-bg:#EEF2FF;   --cand-tx:#1D3FAE;
+  --need:#B45309;   --need-bg:#FEF3C7;   --need-tx:#92400E;
+  --nf:#334155;     --nf-bg:#F1F5F9;     --nf-tx:#334155;
+  --err:#B91C1C;    --err-bg:#FEE2E2;    --err-tx:#991B1B;
+  --ok:#15803D;     --ok-bg:#DCFCE7;     --ok-tx:#166534;
+  /* illustration */
+  --t-ink:#334155; --wire:#3B5BD6; --copper:#B8742A; --beam:#22D3EE;
+  --grid-line:rgba(29,63,174,.18);
+  /* type: system fonts only */
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --fs-display:32px; --lh-display:40px;
+  --fs-h1:24px; --lh-h1:32px;
+  --fs-h2:20px; --lh-h2:28px;
+  --fs-h3:17px; --lh-h3:24px;
+  --fs-body:16px; --lh-body:24px;
+  --fs-sm:14px; --lh-sm:20px;
+  --fs-cap:13px; --lh-cap:18px;
+  --fs-data:15px; --lh-data:20px;
+  /* spacing (4 px grid) */
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:20px; --s6:24px; --s8:32px; --s10:40px; --s12:48px;
+  /* radius */
+  --r-sm:4px; --r-md:8px; --r-lg:12px; --r-xl:16px; --r-2xl:22px; --r-sheet:28px; --r-full:999px;
+  /* elevation */
+  --e1:0 1px 2px rgba(15,23,42,.06);
+  --e2:0 8px 24px rgba(15,23,42,.12);
+  --e-nav:0 10px 30px rgba(15,23,42,.18);
+  /* sizes */
+  --touch:44px; --control:48px; --pill-h:64px; --rail-w:240px; --focus:2px;
+  /* motion */
+  --ease-out:cubic-bezier(.2,.7,.2,1);
+  --t-fast:150ms; --t-med:300ms; --t-slow:600ms;
+}
+
+/* =====================================================================
+   2. BASE
+   ===================================================================== */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:#cfd6de;font-family:var(--font);color:var(--text);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:var(--focus) solid var(--primary);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.mono{font-family:var(--mono)}
+.muted{color:var(--text-2)}
+.cap{font-size:var(--fs-cap);line-height:var(--lh-cap);color:var(--text-2)}
+.eyebrow{font:600 12px/16px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}
+h1,h2,h3,p{margin:0}
+.h-display{font-size:var(--fs-display);line-height:var(--lh-display);font-weight:700;letter-spacing:-.02em}
+.h1{font-size:var(--fs-h1);line-height:var(--lh-h1);font-weight:700;letter-spacing:-.015em}
+.h2{font-size:var(--fs-h2);line-height:var(--lh-h2);font-weight:700;letter-spacing:-.01em}
+.h3{font-size:var(--fs-h3);line-height:var(--lh-h3);font-weight:600}
+.body{font-size:var(--fs-body);line-height:var(--lh-body)}
+.sm{font-size:var(--fs-sm);line-height:var(--lh-sm)}
+.data{font:500 var(--fs-data)/var(--lh-data) var(--mono)}
+
+/* =====================================================================
+   3. APP SHELL  (phone below 1024 px of app width, side rail at 1024 px and up)
+   ===================================================================== */
+.app{container-type:inline-size;position:relative;width:100%;height:100%;background:var(--bg);overflow:hidden}
+.shell{display:flex;height:100%}
+.rail{display:none}
+.view{flex:1;min-width:0;height:100%;overflow-y:auto;position:relative;scroll-behavior:smooth}
+.view:focus{outline:none}
+.col{max-width:600px;margin:0 auto;padding:0 var(--s5) calc(var(--pill-h) + 48px);display:flex;flex-direction:column;gap:var(--s4)}
+.col.nonav{padding-bottom:var(--s8)}
+
+/* bottom pill navigation (phone) */
+.pill{position:absolute;left:var(--s4);right:var(--s4);bottom:18px;height:var(--pill-h);border-radius:var(--r-full);background:var(--card);
+  box-shadow:var(--e-nav),0 0 0 1px var(--border);display:flex;align-items:center;padding:0 var(--s2);gap:2px;z-index:20}
+.pill button{flex:1;min-height:48px;border:0;background:none;border-radius:var(--r-full);color:var(--text-2);display:flex;align-items:center;justify-content:center;gap:6px;font:600 13px/16px var(--font)}
+.pill button.on{flex:1.7;background:var(--primary);color:var(--on-primary)}
+.pill button:not(.on) span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* desktop side rail */
+@container (min-width:1024px){
+  .rail{display:flex;flex-direction:column;gap:var(--s2);width:var(--rail-w);flex:none;padding:var(--s6) var(--s4);background:var(--card);border-right:1px solid var(--border)}
+  .rail .brand{display:flex;align-items:center;gap:10px;padding:0 var(--s2) var(--s6)}
+  .rail nav{display:flex;flex-direction:column;gap:4px}
+  .rail nav button{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 var(--s3);border:0;border-radius:var(--r-lg);background:none;color:var(--text-2);font:600 15px/20px var(--font);text-align:left}
+  .rail nav button.on{background:var(--primary-subtle);color:var(--primary)}
+  .rail .who{margin-top:auto;padding:var(--s3);border-radius:var(--r-lg);background:var(--sunken);display:flex;flex-direction:column;gap:2px}
+  .pill{display:none}
+  .col{max-width:1200px;padding:0 var(--s8) var(--s10)}
+  .bar{padding-left:var(--s8)!important;padding-right:var(--s8)!important}
+  .narrow{max-width:640px;width:100%;margin:0 auto}
+  .ov-hero{display:grid!important;grid-template-columns:1.1fr 1fr;align-items:center;gap:var(--s8);padding:var(--s8) 0}
+  .ov-hero .lens-zone{margin:0!important;border-radius:var(--r-2xl);height:380px!important}
+  .ov-hero .hero-copy{text-align:left!important;align-items:flex-start!important}
+  .ov-hero .h1{font-size:40px;line-height:48px}
+  .ov-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s6)}
+  .ov-grid .wide{grid-column:1 / -1}
+  .metrics{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+  .ov-greet{display:none!important}
+}
+
+/* screen header */
+.bar{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:var(--s3);padding:52px var(--s5) var(--s3);background:linear-gradient(var(--bg) 82%,rgba(247,248,250,0))}
+.bar .t{flex:1;min-width:0}
+.bar .node{font:500 12px/16px var(--mono);color:var(--text-3);letter-spacing:.04em}
+.bar .title{font-size:var(--fs-h2);line-height:var(--lh-h2);font-weight:700;letter-spacing:-.01em}
+
+/* =====================================================================
+   4. COMPONENTS
+   ===================================================================== */
+.iconbtn{width:var(--touch);height:var(--touch);flex:none;border-radius:var(--r-full);border:1px solid var(--border);background:var(--card);color:var(--text);display:flex;align-items:center;justify-content:center}
+.btn{display:flex;align-items:center;justify-content:center;gap:var(--s2);width:100%;min-height:50px;padding:0 var(--s4);border-radius:var(--r-xl);
+  border:1.5px solid var(--primary);background:var(--primary);color:var(--on-primary);font:600 16px/24px var(--font);text-align:center;transition:background var(--t-fast)}
+.btn:hover{background:var(--primary-hover);border-color:var(--primary-hover)}
+.btn.sec{background:var(--card);color:var(--text);border-color:var(--border-strong)}
+.btn.sec:hover{background:var(--sunken)}
+.btn.sm{min-height:var(--touch);font-size:15px}
+.btn[disabled]{background:var(--sunken);color:var(--text-3);border:1.5px dashed var(--border-strong);cursor:not-allowed}
+.btnrow{display:flex;gap:var(--s2)}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 10px;border-radius:var(--r-full);font:600 13px/16px var(--font);white-space:nowrap}
+.chip.adv{background:var(--cand-bg);color:var(--cand-tx)}
+.chip.plain{background:var(--card);color:var(--text);box-shadow:0 0 0 1px var(--border)}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--r-2xl)}
+.pad{padding:var(--s4)}
+.rows{display:flex;flex-direction:column}
+.row{display:flex;justify-content:space-between;gap:var(--s3);padding:10px 0;border-bottom:1px solid var(--border);font-size:15px;line-height:20px}
+.row:last-child{border-bottom:0}
+.row span:first-child{color:var(--text-2)}
+.row span:last-child{font-weight:600;text-align:right;overflow-wrap:anywhere}
+.note{display:flex;gap:var(--s2);align-items:flex-start;font-size:var(--fs-cap);line-height:var(--lh-cap);color:var(--text-2);padding:var(--s3);background:var(--sunken);border-radius:var(--r-lg)}
+.note svg{flex:none;margin-top:1px}
+/* outcome / status box: always icon + label + text */
+.out{display:flex;gap:var(--s3);align-items:flex-start;border-radius:var(--r-xl);padding:var(--s4);border:1.5px solid}
+.out .ic{width:36px;height:36px;flex:none;border-radius:var(--r-full);display:flex;align-items:center;justify-content:center}
+.out .lab{font:700 12px/16px var(--mono);letter-spacing:.06em;text-transform:uppercase}
+.out .val{font-size:var(--fs-h3);line-height:var(--lh-h3);font-weight:700;margin-top:2px}
+.out .sub{font-size:var(--fs-sm);line-height:var(--lh-sm);margin-top:4px}
+.out.cand{background:var(--cand-bg);border-color:var(--cand);color:var(--cand-tx)} .out.cand .ic{background:var(--cand);color:#fff}
+.out.need{background:var(--need-bg);border-color:var(--need);color:var(--need-tx)} .out.need .ic{background:var(--need);color:#fff}
+.out.nf{background:var(--nf-bg);border-color:var(--nf);color:var(--nf-tx)} .out.nf .ic{background:var(--nf);color:#fff}
+.out.err{background:var(--err-bg);border-color:var(--err);color:var(--err-tx)} .out.err .ic{background:var(--err);color:#fff}
+.out.ok{background:var(--ok-bg);border-color:var(--ok);color:var(--ok-tx)} .out.ok .ic{background:var(--ok);color:#fff}
+/* form */
+label.f{display:flex;flex-direction:column;gap:6px;font:600 14px/20px var(--font)}
+.in{width:100%;min-height:var(--control);padding:0 14px;border:1.5px solid var(--border-strong);border-radius:var(--r-xl);background:var(--card);font-size:16px}
+textarea.in{padding:12px 14px;min-height:96px;resize:vertical}
+select.in{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--text-2) 50%),linear-gradient(135deg,var(--text-2) 50%,transparent 50%);background-position:calc(100% - 20px) 50%,calc(100% - 14px) 50%;background-size:6px 6px;background-repeat:no-repeat}
+.seg{display:flex;gap:6px;border:0;padding:0;margin:0}
+.seg legend{font:600 14px/20px var(--font);margin-bottom:6px;padding:0}
+.seg label{flex:1;position:relative}
+.seg input{position:absolute;opacity:0;inset:0}
+.seg span{display:flex;align-items:center;justify-content:center;min-height:var(--touch);border-radius:var(--r-lg);border:1.5px solid var(--border-strong);background:var(--card);font:600 14px/18px var(--font)}
+.seg input:checked+span{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.seg input:focus-visible+span{outline:var(--focus) solid var(--primary);outline-offset:2px}
+/* section heading */
+.sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3);margin-top:var(--s4)}
+/* tools list */
+.tool{display:flex;align-items:center;gap:var(--s3);width:100%;min-height:72px;padding:var(--s3) var(--s4);border:1px solid var(--border);border-radius:var(--r-2xl);background:var(--card);text-align:left}
+.tool .ti{width:44px;height:44px;flex:none;border-radius:var(--r-lg);background:var(--primary-subtle);color:var(--primary);display:flex;align-items:center;justify-content:center}
+.tool .tt{font:600 16px/22px var(--font)}
+.tool .td{font:400 13px/18px var(--font);color:var(--text-2)}
+.tool[disabled]{background:var(--sunken);border-style:dashed;border-color:var(--border-strong);cursor:not-allowed}
+.tool[disabled] .ti{background:var(--card);color:var(--text-3)}
+.tool .chev{margin-left:auto;color:var(--text-3)}
+/* big start cards */
+.big{flex:1;min-height:112px;border-radius:var(--r-2xl);padding:var(--s4);display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left;font:700 16px/20px var(--font)}
+.big.p{background:var(--primary);color:var(--on-primary);border:0}
+.big.s{background:var(--card);color:var(--text);border:1px solid var(--border)}
+/* steps */
+.steps{position:relative;display:flex}
+.steps::before{content:"";position:absolute;left:10%;right:10%;top:10px;height:2px;background:var(--border)}
+.steps div{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;font:600 12px/14px var(--font);color:var(--text-2);text-align:center}
+.steps b{width:14px;height:14px;border-radius:50%;background:var(--card);box-shadow:0 0 0 2px var(--primary);margin-top:4px}
+.steps div:first-child b{background:var(--primary)}
+/* candidate deck */
+.deck{position:relative;height:332px}
+.deck .ghostcard{position:absolute;height:300px;background:var(--card);border:1px solid var(--border);border-radius:var(--r-2xl)}
+.cardc{position:absolute;left:0;right:0;top:22px;min-height:306px;background:var(--card);border:1px solid var(--border);border-radius:var(--r-2xl);padding:var(--s4);display:flex;flex-direction:column;gap:10px;box-shadow:0 18px 30px -16px rgba(15,23,42,.35)}
+.pager{display:flex;align-items:center;justify-content:space-between}
+.dots{display:flex;gap:6px}.dots i{width:8px;height:8px;border-radius:999px;background:var(--border)}.dots i.on{width:22px;background:var(--primary)}
+table.diff{width:100%;border-collapse:collapse;font-size:13px;line-height:18px}
+table.diff th,table.diff td{padding:8px 6px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+table.diff th{color:var(--text-2);font-weight:600}
+table.diff td.d{font-weight:700;color:var(--need-tx)}
+/* library */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3)}
+@container (min-width:700px){.grid2.lib{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.tile{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card);text-align:left}
+.tile b{font:700 14px/18px var(--mono)}
+/* metrics */
+.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3)}
+.metric{padding:var(--s4);border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card);display:flex;flex-direction:column;gap:4px}
+.metric .n{font:700 28px/32px var(--font);letter-spacing:-.02em}
+.metric .l{font:400 13px/18px var(--font);color:var(--text-2)}
+.metric.wide{grid-column:1 / -1}
+.meter{height:8px;border-radius:999px;background:var(--sunken);position:relative;overflow:hidden;margin-top:6px}
+.meter i{position:absolute;top:0;bottom:0;background:var(--primary)}
+.meter s{position:absolute;top:0;bottom:0;background:var(--primary-subtle);text-decoration:none}
+/* roadmap */
+.road{display:flex;flex-direction:column;gap:0}
+.road .stage{display:grid;grid-template-columns:28px 1fr;gap:var(--s3);padding-bottom:var(--s5);position:relative}
+.road .stage::before{content:"";position:absolute;left:13px;top:28px;bottom:0;width:2px;background:var(--border)}
+.road .stage:last-child::before{display:none}
+.road .dot{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--card);box-shadow:0 0 0 2px var(--primary);color:var(--primary)}
+.road .stage.done .dot{background:var(--primary);color:#fff}
+/* log list */
+.logrow{display:flex;gap:var(--s3);align-items:center;padding:var(--s3) 0;border-bottom:1px solid var(--border)}
+.logrow:last-child{border-bottom:0}
+.badge{width:36px;height:36px;flex:none;border-radius:var(--r-full);display:flex;align-items:center;justify-content:center}
+/* login */
+.login{position:relative;height:100%;display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+.sheet{margin-top:auto;background:var(--card);border-radius:var(--r-sheet) var(--r-sheet) 0 0;box-shadow:0 -12px 30px -12px rgba(15,23,42,.28);padding:var(--s6) var(--s6) 28px;display:flex;flex-direction:column;gap:14px;position:relative;z-index:2}
+@container (min-width:1024px){
+  .login{flex-direction:row}
+  .login .lens-zone{flex:1;height:auto!important;margin:0!important}
+  .sheet{margin:auto var(--s10) auto 0;width:420px;border-radius:var(--r-sheet);padding:var(--s8)}
+}
+
+/* =====================================================================
+   5. ILLUSTRATION: terminal, marker mat, lens
+   ===================================================================== */
+.t .o{fill:none;stroke:var(--t-ink);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.t .hl{fill:none;stroke:#fff;stroke-opacity:.75;stroke-width:1.4;stroke-linecap:round}
+.t .sp{fill:none;stroke:#C9D0D8;stroke-width:2;stroke-linecap:round}
+.t .sh{fill:rgba(0,0,0,.16)}
+.t .cn path{fill:none;stroke:var(--t-ink);stroke-width:.7;opacity:.3}
+.t .ht{fill:none;stroke:var(--t-ink);stroke-width:1.2;opacity:.55;stroke-linecap:round}
+.t .cu{fill:none;stroke:var(--copper);stroke-width:2;stroke-linecap:round}
+.t .f1{fill:url(#mtl)}.t .f2{fill:url(#mtlT)}.t .f3{fill:var(--wire)}.t .f4{fill:url(#mtlD)}.t .f5{fill:#2B323C}
+.t.mini .o,.t.mini .cu{vector-effect:non-scaling-stroke;stroke-width:1.2}
+.t.mini .ht{vector-effect:non-scaling-stroke;stroke-width:.8}
+.t.mini .cn,.t.mini .hl,.t.mini .sh,.t.mini .sp{display:none}
+.flipv .sh,.flipv .cn{display:none}
+.t.ghostt .f1,.t.ghostt .f2,.t.ghostt .f3,.t.ghostt .f4,.t.ghostt .f5{fill:none}
+.t.ghostt .o{stroke:var(--primary);stroke-dasharray:4 3}
+.t.draw .o{stroke-dasharray:700;animation:draw 2.8s var(--ease-out) both}
+@keyframes draw{from{stroke-dashoffset:700}}
+.t.loop .o{stroke-dasharray:700;animation:drawloop 7s ease-in-out infinite}
+@keyframes drawloop{0%{stroke-dashoffset:700}32%{stroke-dashoffset:0}100%{stroke-dashoffset:0}}
+.t.loop .f1,.t.loop .f2,.t.loop .f3,.t.loop .f4,.t.loop .f5,.t.loop .hl,.t.loop .sp{animation:fillin 7s ease-in-out infinite}
+@keyframes fillin{0%,22%{opacity:0}36%,100%{opacity:1}}
+.mat{position:relative;background:var(--mat);overflow:hidden}
+.mat .sq{position:absolute;background:#111}
+.lens-zone{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 50% 50%,var(--sunken) 0 42%,transparent 42.2%)}
+.lens{position:relative;border-radius:50%;overflow:hidden;background:var(--mat);flex:none;box-shadow:0 0 0 6px var(--card),0 0 0 7px var(--border),0 20px 40px -14px rgba(15,23,42,.45)}
+.ring{position:absolute;left:50%;top:50%;pointer-events:none;animation:spin 24s linear infinite}
+.ring circle{fill:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.beam{position:absolute;left:6%;right:6%;height:2px;top:8%;opacity:0;background:var(--beam);box-shadow:0 0 14px 2px var(--beam);animation:beam 7s ease-in-out infinite}
+@keyframes beam{0%,30%{top:8%;opacity:0}33%{top:8%;opacity:1}56%{top:90%;opacity:1}60%,100%{top:90%;opacity:0}}
+.beam.fast{animation:beamf 1.6s ease-in-out infinite alternate}
+@keyframes beamf{from{top:8%;opacity:1}to{top:90%;opacity:1}}
+.dop{position:absolute;width:62px;height:62px;border-radius:50%;background:var(--card);box-shadow:0 0 0 1.5px var(--primary),0 8px 18px -8px rgba(15,23,42,.4);display:flex;align-items:center;justify-content:center}
+.dop span{position:absolute;top:-4px;right:-4px;min-width:22px;height:22px;border-radius:999px;background:var(--primary);color:#fff;font:700 12px/22px var(--mono);text-align:center}
+.g1{animation:g1 7s ease-out infinite}.g2{animation:g2 7s ease-out infinite}.g3{animation:g3 7s ease-out infinite}
+@keyframes g1{0%,58%{opacity:0;transform:translateY(14px) scale(.9)}68%,95%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes g2{0%,62%{opacity:0;transform:translateY(14px) scale(.9)}72%,95%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes g3{0%,66%{opacity:0;transform:translateY(14px) scale(.9)}76%,95%{opacity:1;transform:none}100%{opacity:0}}
+/* lens backdrop: grid, reticle, brackets, pulses, orbit, dust, tags */
+.lbg{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.lgrid{position:absolute;inset:0;background-image:linear-gradient(var(--grid-line) 1px,transparent 1px),linear-gradient(90deg,var(--grid-line) 1px,transparent 1px);background-size:22px 22px;
+  -webkit-mask-image:radial-gradient(circle at 50% 50%,#000 25%,transparent 72%);mask-image:radial-gradient(circle at 50% 50%,#000 25%,transparent 72%);animation:gridmove 14s linear infinite}
+@keyframes gridmove{from{background-position:0 0}to{background-position:22px 22px}}
+.ret-h,.ret-v{position:absolute;opacity:.55}
+.ret-h{left:0;right:0;top:50%;height:1px;background:repeating-linear-gradient(90deg,rgba(29,63,174,.55) 0 6px,transparent 6px 12px)}
+.ret-v{top:0;bottom:0;left:50%;width:1px;background:repeating-linear-gradient(180deg,rgba(29,63,174,.55) 0 6px,transparent 6px 12px)}
+.brk{position:absolute;width:22px;height:22px;border:0 solid rgba(29,63,174,.75)}
+.pulse{position:absolute;left:50%;top:50%;border-radius:50%;border:1.5px solid var(--primary);opacity:.16;transform:translate(-50%,-50%) scale(.85);animation:pulse 4.8s ease-out infinite}
+@keyframes pulse{from{transform:translate(-50%,-50%) scale(.5);opacity:.55}to{transform:translate(-50%,-50%) scale(1);opacity:0}}
+.orbit{position:absolute;left:50%;top:50%;animation:spin 46s linear infinite}
+.obadge{position:absolute;width:38px;height:38px;border-radius:50%;background:var(--card);box-shadow:0 0 0 1px var(--border),0 6px 14px -8px rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;animation:spin 46s linear infinite reverse}
+.dust{position:absolute;width:3px;height:3px;border-radius:50%;background:var(--primary);opacity:.35;animation:dust 7s linear infinite}
+@keyframes dust{0%{transform:translateY(14px);opacity:0}20%{opacity:.7}100%{transform:translateY(-46px);opacity:0}}
+.tag{position:absolute;font:600 12px/16px var(--mono);color:var(--text-2);background:var(--card);border:1px solid var(--border);border-radius:999px;padding:4px 9px;white-space:nowrap;display:flex;align-items:center;gap:6px;animation:bob 5s ease-in-out infinite alternate}
+.tag i{width:7px;height:7px;border-radius:50%;background:var(--primary)}
+@keyframes bob{from{transform:translateY(0)}to{transform:translateY(-6px)}}
+/* entrances */
+.rise{animation:rise .45s var(--ease-out) both}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+.deal{animation:deal .6s var(--ease-out) both}
+@keyframes deal{from{opacity:0;transform:translateY(24px) rotate(-2deg)}}
+.stamp{animation:stamp .5s var(--ease-out) both}
+@keyframes stamp{from{opacity:0;transform:scale(1.4)}}
+.spinner{width:28px;height:28px;border-radius:50%;border:3px solid var(--border);border-top-color:var(--primary);animation:spin 1s linear infinite}
+.stepdots{display:flex;gap:var(--s2);justify-content:center}
+.stepdots span{display:flex;align-items:center;gap:6px;font:600 13px/16px var(--font);color:var(--text-2);padding:6px 10px;border-radius:999px;background:var(--card);box-shadow:0 0 0 1px var(--border);animation:stepon 3.6s infinite}
+.stepdots span:nth-child(2){animation-delay:1.2s}.stepdots span:nth-child(3){animation-delay:2.4s}
+@keyframes stepon{0%,30%{background:var(--primary-subtle);color:var(--primary)}34%,100%{background:var(--card);color:var(--text-2)}}
+.toast{position:absolute;left:var(--s4);right:var(--s4);bottom:96px;z-index:30;padding:var(--s3) var(--s4);border-radius:var(--r-lg);background:var(--text);color:#fff;font:500 14px/20px var(--font);box-shadow:var(--e2)}
+#zoom{position:absolute;inset:0;z-index:40;background:rgba(11,15,20,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:var(--s4);color:#fff}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .beam{opacity:0}
+}
+
+.photo{width:100%;object-fit:contain;background:var(--bg);display:block}body{overflow:hidden}
+#openCheck{display:grid;gap:12px}
+.logrow .mono{overflow-wrap:anywhere}
+.logrow>span:last-child{max-width:34%}</style>
 </head>
 <body>
-<div class="phone" id="app" aria-live="polite"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="mtl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F7F8FA"/><stop offset=".45" stop-color="#D3D9E0"/><stop offset="1" stop-color="#97A1AD"/></linearGradient>
+  <linearGradient id="mtlT" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#DCE1E7"/></linearGradient>
+  <linearGradient id="mtlD" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B7BFC9"/><stop offset="1" stop-color="#7E8894"/></linearGradient>
+</defs></svg>
+<div class="app" id="app" aria-live="polite"></div>
 <input type="file" id="cam" class="sr" accept="image/*" capture="environment" aria-label="Take a photo">
 <input type="file" id="gal" class="sr" accept="image/*" aria-label="Choose a photo">
-<div id="zoom" hidden><img alt=""><div></div></div>
-
 <script>
 "use strict";
+/* =====================================================================
+   7. ILLUSTRATION HELPERS (inline SVG, no image files)
+   ===================================================================== */
+const TERM = { box: `<svg class="t __CLS__" viewBox="0 0 320 150" width="__W__" height="__H__" aria-hidden="true"><g transform="translate(0 8)"><g><ellipse class="sh" cx="168" cy="106" rx="150" ry="4"/><g class="cn"><path d="M160 48 H316 M164 98 H312 M176 36 V110 M292 40 V108 M48 56 H110 M40 98 H70"/></g><path class="o f1" d="M60 88 H50 V97 H60 Z"/><path class="ht" d="M50 89 V96"/><path class="o f3" d="M4 68 H66 V90 H4 Q0 79 4 68 Z"/><path class="hl" d="M8 72.5 H62"/><path class="o f4" d="M56 92 H176 V98 H56 Z"/><path class="cu" d="M96 71 H118 M96 75 H118 M96 79 H118 M96 83 H118 M96 87 H118"/><path class="o f2" d="M66 56 L72 50 H100 L94 56 Z"/><path class="o f1" d="M60 61 Q60 56 66 56 H94 Q100 56 100 61 V93 Q100 98 94 98 H66 Q60 98 60 93 Z"/><path class="o f4" d="M100 61 L106 55 V89 L100 95 Z"/><path class="o" d="M62 66 Q80 52 98 66"/><path class="ht" d="M70 90 H92"/><path class="o f2" d="M112 62 L118 56 H156 L150 62 Z"/><path class="o f1" d="M112 62 H150 V94 H112 Z"/><path class="o" d="M114 71 Q131 60 148 71"/><path class="ht" d="M122 75 V90 M131 74 V90 M140 75 V90"/><path class="o f1" d="M150 82 L176 86 V98 H150 Z"/><path class="o f2" d="M176 56 L186 48 H302 L292 56 Z"/><path class="o f1" d="M176 56 H292 V98 H176 Z"/><path class="o f4" d="M292 56 L302 48 V88 L292 98 Z"/><path class="hl" d="M179 59.5 H289"/><path class="o f5" d="M204 66 H262 V84 H204 Z"/><path class="sp" d="M209 80 Q233 69 257 80"/><path class="o f2" d="M226 48 L248 33 L254 35 L236 48 Z"/><path class="ht" d="M182 92 H286"/></g></g></svg>`, blade: `<svg class="t __CLS__" viewBox="0 0 320 150" width="__W__" height="__H__" aria-hidden="true"><g transform="translate(0 8)"><g><ellipse class="sh" cx="168" cy="106" rx="150" ry="4"/><g class="cn"><path d="M160 48 H316 M164 98 H312 M176 36 V110 M292 40 V108 M48 56 H110 M40 98 H70"/></g><path class="o f1" d="M60 88 H50 V97 H60 Z"/><path class="ht" d="M50 89 V96"/><path class="o f3" d="M4 68 H66 V90 H4 Q0 79 4 68 Z"/><path class="hl" d="M8 72.5 H62"/><path class="o f4" d="M56 92 H176 V98 H56 Z"/><path class="cu" d="M96 71 H118 M96 75 H118 M96 79 H118 M96 83 H118 M96 87 H118"/><path class="o f2" d="M66 56 L72 50 H100 L94 56 Z"/><path class="o f1" d="M60 61 Q60 56 66 56 H94 Q100 56 100 61 V93 Q100 98 94 98 H66 Q60 98 60 93 Z"/><path class="o f4" d="M100 61 L106 55 V89 L100 95 Z"/><path class="o" d="M62 66 Q80 52 98 66"/><path class="ht" d="M70 90 H92"/><path class="o f2" d="M112 62 L118 56 H156 L150 62 Z"/><path class="o f1" d="M112 62 H150 V94 H112 Z"/><path class="o" d="M114 71 Q131 60 148 71"/><path class="ht" d="M122 75 V90 M131 74 V90 M140 75 V90"/><path class="o f1" d="M150 84 L176 74 V84 L150 94 Z"/><path class="o f2" d="M176 70 L184 64 H300 L294 70 Z"/><path class="o f1" d="M176 70 H294 Q302 70 302 76 Q302 82 294 84 H176 Z"/><path class="hl" d="M179 73 H290"/><ellipse class="o f5" cx="262" cy="67" rx="9" ry="2.4"/><path class="ht" d="M190 78 H246"/></g></g></svg>` };
+function term(variant, cls, w, h, flip){
+  let s = TERM[variant || "box"].replace("__CLS__", cls || "").replace("__W__", w).replace("__H__", h);
+  return flip ? s.replace('<svg ', '<svg style="transform:scaleX(-1)" ') : s;
+}
+function mat(inner, style, small){
+  const s = small ? 8 : 14, o = small ? 5 : 10;
+  const pos = [`left:${o}px;top:${o}px`, `right:${o}px;top:${o}px`, `left:${o}px;bottom:${o}px`, `right:${o}px;bottom:${o}px`];
+  return `<div class="mat" style="${style}">${pos.map(p => `<i class="sq" style="width:${s}px;height:${s}px;${p}"></i>`).join("")}<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">${inner}</div></div>`;
+}
+
+function ring(size, dash){
+  const c = size / 2;
+  return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true" style="margin:-${c}px 0 0 -${c}px">
+    <circle cx="${c}" cy="${c}" r="${c - 4}" style="stroke:var(--primary)" stroke-width="2" stroke-dasharray="${dash}"/>
+    <circle cx="${c}" cy="${c}" r="${c - 16}" style="stroke:var(--border)" stroke-width="1"/>
+    <circle cx="${c}" cy="4" r="5" style="fill:var(--primary)"/></svg>`;
+}
+function backdrop(o){
+  /* o: {r: orbit radius, angles:[], pulse: px, tags:[[text, css]]} */
+  let h = `<div class="lbg" aria-hidden="true"><div class="lgrid"></div><div class="ret-h"></div><div class="ret-v"></div>`;
+  ["left:12px;top:12px;border-width:2px 0 0 2px", "right:12px;top:12px;border-width:2px 2px 0 0", "left:12px;bottom:12px;border-width:0 0 2px 2px", "right:12px;bottom:12px;border-width:0 2px 2px 0"]
+    .forEach(p => h += `<i class="brk" style="${p}"></i>`);
+  for (let i = 0; i < 3; i++) h += `<div class="pulse" style="width:${o.pulse}px;height:${o.pulse}px;animation-delay:-${(i * 1.6).toFixed(1)}s"></div>`;
+  [[8,30],[20,12],[32,40],[44,18],[58,34],[70,14],[82,42],[92,24],[15,70],[86,74],[40,86],[62,90]]
+    .forEach(([x, y], i) => h += `<i class="dust" style="left:${x}%;top:${y}%;animation-delay:-${(i * .83 % 7).toFixed(2)}s;animation-duration:${6 + i % 4}s"></i>`);
+  h += `<div class="orbit" style="width:${o.r * 2}px;height:${o.r * 2}px;margin:-${o.r}px 0 0 -${o.r}px">`;
+  o.angles.forEach((a, j) => {
+    const x = o.r + o.r * Math.cos(a * Math.PI / 180) - 19, y = o.r + o.r * Math.sin(a * Math.PI / 180) - 19;
+    h += `<div class="obadge" style="left:${x.toFixed(0)}px;top:${y.toFixed(0)}px">${term(j % 2 ? "blade" : "box", "mini", 30, 14)}</div>`;
+  });
+  h += `</div>`;
+  (o.tags || []).forEach(([t, css], i) => h += `<span class="tag" style="${css};animation-delay:-${i * 2.5}s"><i></i>${t}</span>`);
+  return h + `</div>`;
+}
+const LOGO = s => `<svg width="${s}" height="${s}" viewBox="0 0 56 56" aria-hidden="true"><rect x="4" y="4" width="32" height="32" rx="8" fill="#1D3FAE"/><rect x="18" y="18" width="32" height="32" rx="8" fill="none" stroke="#0E7490" stroke-width="3"/></svg>`;
+const WORD = s => `<span style="font:700 ${s}px/1 var(--font);letter-spacing:-.03em">doppel</span>`;
+const IC = {
+  grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  camera:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
+  search:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+  stack:'<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+  more:'<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
+  back:'<path d="M15 18l-6-6 6-6"/>', chev:'<path d="M9 6l6 6-6 6"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+  log:'<path d="M6 3h9l3 3v15H6z"/><path d="M9 10h6M9 14h6M9 18h4"/>',
+  pen:'<path d="M4 20l4-1 11-11-3-3L5 16z"/>', user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
+  flag:'<path d="M5 21V4h11l-2 4 2 4H5"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  nf:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5M8.5 11h5"/>',
+  check:'<path d="M5 12l5 5 9-10"/>', alert:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',
+  lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>', copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/>',
+  logout:'<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>', flip:'<path d="M4 12a8 8 0 0 1 14-5l2-2v6h-6l2.3-2.3A5 5 0 0 0 7 12"/><path d="M20 12a8 8 0 0 1-14 5l-2 2v-6h6l-2.3 2.3A5 5 0 0 0 17 12"/>',
+  wifi:'<path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><path d="M3 3l18 18"/>',
+  shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>', link:'<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>'
+};
+const ic = (n, s, sw) => `<svg width="${s || 20}" height="${s || 20}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw || 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
+</script>
+<script>
+/* =====================================================================
+   9. APP (screens, navigation, actions). Same screen keys as the current index.html
+   where a screen already exists (login, home, A, B, W, ERR, G, N, REJ, ESC, Z, M1, L1, L2, about);
+   new: ov (overview), NV (need another view), LOG (decision log).
+   ===================================================================== */
 (function(){
-  const app = document.getElementById("app"), cam = document.getElementById("cam"), gal = document.getElementById("gal");
-  const zoom = document.getElementById("zoom");
+  const app = document.getElementById("app");
   const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const dash = v => (v === undefined || v === null || v === "") ? "—" : v;
-
-  const S = {account:null, screen:"login", health:null, terms:null, c:null, m:{maker:"", mpn:"", res:null}, lib:{q:"", sel:null}};
+  const ROLE = {admin: "Admin", pd_engineer: "PD engineer", user: "Viewer"};
+  const S = {account: null, screen: "login", health: null, terms: null, c: null, m: {maker: "", mpn: "", res: null}, lib: {q: "", sel: null}, ci: 0, log: null, loginErr: "", loginNote: "", toast: ""};
   let history = [];
-
-  function freshCase(){ return {file:null, url:null, res:null, chosen:null, status:null, decisionRef:null, reason:"", start:Date.now(), end:null}; }
-
-  /* ---------- small builders ---------- */
-  const btn = (label, go, sec, attrs) => `<button type="button" class="btn${sec ? " sec" : ""}" data-go="${go}"${attrs || ""}>${esc(label)}</button>`;
-  const row = (a, b) => `<div class="row"><span>${esc(a)}</span><span>${esc(b)}</span></div>`;
-  const out = (kind, lab, val, sub) => `<div class="out ${kind}"><div class="lab">${esc(lab)}</div><div class="val">${esc(val)}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
-  const img = (src, cap, h, zoomCap) => `<div class="ph" style="height:${h}px">${src ? `<img src="${src}" alt="${esc(cap)}" data-zoom="${esc(zoomCap || cap)}">` : esc(cap)}${src && cap ? `<span class="cap">${esc(cap)}</span>` : ""}</div>`;
+  const freshCase = () => ({url: null, file: null, res: null, chosen: null, status: null, decisionRef: null, reason: "", start: Date.now(), end: null});
+  const canDecide = () => ["admin","pd_engineer"].includes(S.account?.role);
+  function releasePhoto(){
+    if (S.c?.url) URL.revokeObjectURL(S.c.url);
+  }
+  const cam = document.getElementById("cam"), gal = document.getElementById("gal");
   const thumbUrl = (tid, p) => `/api/thumb/${encodeURIComponent(tid)}/${p}`;
-  const thumb = (tid, p) => `<div class="ph thumb"><img src="${thumbUrl(tid, p)}" alt="${esc(tid)} ${p}" data-zoom="${esc(tid)} · library ${p}" onerror="this.parentNode.textContent='no ${p}'"><span class="cap">${p}</span></div>`;
-
-  const pct = c => Math.round(c * 100);
-  function elapsed(a, b){ const s = Math.max(0, Math.round(((b || Date.now()) - a) / 1000)), m = Math.floor(s / 60); return (m ? m + " min " : "") + (s % 60) + " s"; }
+  const photo = (src, height, label) => src
+    ? `<img class="photo" style="height:${height}px" src="${esc(src)}" alt="${esc(label)}">` : "No photo";
+  const libraryPhoto = (t, pass, height) => {
+    if (S.health?.index_loaded === false) return "No photo";
+    return photo(thumbUrl(t.terminal_id,pass), height, t.terminal_id+" "+pass);
+  };
+  function onFile(input){
+    const file = input.files[0];
+    if (!file || !S.account || !S.c) return;
+    releasePhoto();
+    S.c.file = file;
+    S.c.url = URL.createObjectURL(file);
+    go("B");
+  }
+  cam.onchange = () => onFile(cam);
+  gal.onchange = () => onFile(gal);
+  app.addEventListener("error", e => {
+    if (e.target.matches?.("img.photo")) e.target.replaceWith("No photo");
+  }, true);
 
   async function api(url, opts){
-    const r = await fetch(url, opts);
-    if (r.status === 401 && S.account && url !== "/api/login") {
-      location.replace("/");
-      throw new Error("Please log in again.");
-    }
+    let r; try { r = await fetch(url, opts); } catch(e) { throw new Error("Server not reachable"); }
+    if (r.status === 401 && S.account && url !== "/api/login") { releasePhoto(); Object.assign(S,{account:null,terms:null,c:null,recent:[],log:null,lib:{q:"",sel:null},m:{}}); S.loginNote = "Please log in again."; S.screen = "login"; history = []; render(); throw new Error("Please log in again."); }
     let j = null; try { j = await r.json(); } catch(e) {}
-    if (!r.ok) throw Object.assign(new Error((j && (typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail))) || r.statusText), {status:r.status});
+    if (r.status === 403) throw new Error("Not allowed for your role");
+    if (!r.ok) throw Object.assign(new Error(typeof j?.detail === "string" ? j.detail : r.statusText), {status:r.status});
     return j;
   }
   async function loadHealth(){ try { S.health = await api("/health"); } catch(e) { S.health = null; } }
-  async function loadTerms(){ if (S.terms) return S.terms; try { S.terms = await api("/api/terminals"); } catch(e) { S.terms = []; } return S.terms; }
-  function modePill(){
-    const h = S.health;
-    if (!h) return "Offline";
-    if (!h.index_loaded) return "No library";
-    return h.mode === "advisory" ? "Advisory" : "Calibrated";
-  }
+  async function loadTerms(){ if (!S.terms) { try { S.terms = await api("/api/terminals"); } catch(e) { if (S.account) toast(e.message); } } return S.terms; }
+  const modeChip = () => !S.health ? `<span class="chip" style="background:var(--err-bg);color:var(--err-tx)">${ic("wifi", 16)}Offline</span>`
+    : !S.health.index_loaded ? `<span class="chip" style="background:var(--need-bg);color:var(--need-tx)">${ic("alert", 16)}No library</span>`
+    : `<span class="chip adv">${ic("info", 16)}Advisory</span>`;
 
-  /* ---------- screens ---------- */
+  /* ---------- building blocks ---------- */
+  const B = (label, go, kind, icon, attrs) => `<button type="button" class="btn${kind ? " " + kind : ""}" data-go="${go}"${attrs || ""}>${icon ? ic(icon, 20) : ""}${esc(label)}</button>`;
+  const row = (a, b, mono) => `<div class="row"><span>${esc(a)}</span><span${mono ? ' class="mono"' : ""}>${esc(b)}</span></div>`;
+  const out = (kind, icon, lab, val, sub) => `<div class="out ${kind}" role="status"><span class="ic">${ic(icon, 20, 2.4)}</span><div><div class="lab">${esc(lab)}</div><div class="val">${esc(val)}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div></div>`;
+  const bar = (node, title, extra, back) => `<header class="bar"><button type="button" class="iconbtn" data-go="${back || "__back"}" aria-label="${back === "home" ? "Tools" : "Back"}">${ic("back", 20)}</button>
+    <div class="t"><div class="node">${esc(node)}</div><h1 class="title">${esc(title)}</h1></div>${extra || ""}</header>`;
+  const note = t => `<div class="note">${ic("info", 16)}<span>${t}</span></div>`;
+  const sampleLens = size => S.c.res.crop ? `<button type="button" class="lens" data-zoom="Your sample" style="padding:0;width:${size}px;height:${size}px">${photo(S.c.res.crop,size,"Your sample")}</button>` : "";
+
+  /* ---------- screens: each returns {body, nav: tab key or null} ---------- */
   const screens = {
-    login: () => ({node:"Doppel", title:"Log in", body:
-      `<form id="loginForm" class="stack" method="post">
-        <label class="f">Username<input name="username" autocomplete="username" autocapitalize="none" required></label>
-        <label class="f">Password<input name="password" type="password" autocomplete="current-password" required></label>
-        <button type="submit" class="btn">Log in</button>
-        <div id="loginError" role="alert"></div>
-      </form>`}),
-    home: () => ({node:"Home", title:"Doppel", body:
-      `<div>${row("Signed in as", S.account.username)}${row("Role", S.account.role)}</div>
-      <p>Check whether Thal already stocks a terminal before PD buys it.</p>
-      <button type="button" class="entry" data-go="startCase"><span class="t">Identify from a sample</span><span class="d">Photograph the terminal on the marker mat. See up to three options with their library photos.</span><span class="s">UC-1 · FR-3 to FR-6</span></button>
-      <button type="button" class="entry" data-go="startMpn"><span class="t">Look up an MPN</span><span class="d">Type a manufacturer part number and see whether it is in Thal's terminal list.</span><span class="s">FR-7.5 · FR-7.6</span></button>
-      <button type="button" class="entry" data-go="startLib"><span class="t">Browse the stock library</span><span class="d">See every enrolled terminal with its photos and details.</span><span class="s">${S.health ? esc(S.health.terminals_in_index || 0) + " terminals" : "Library"}</span></button>
-      <button type="button" class="entry" disabled><span class="t">Check a drawing</span><span class="d">Read MPNs from a drawing (PDF or photo). Planned for Kaavish II.</span><span class="s">UC-2 · FR-7</span></button>
-      ${S.health && !S.health.index_loaded ? out("need", "Setup", "No library index yet", "Run scripts/embed_photos.py and scripts/build_index.py on the laptop.") : ""}
-      ${S.health && S.health.mode === "advisory" ? `<div class="note">Advisory mode: Doppel ranks the options for review. A PD engineer decides every answer.</div>` : ""}
-      ${!S.health ? out("none", "Server", "Cannot reach the Doppel server", "Check the laptop is running and the phone is on the same Wi-Fi.") : ""}
-      ${btn("About and log check", "about", true)}${btn("Log out", "logout", true)}`}),
+    login: () => ({nav: null, raw: true, body:
+      `<div class="login">
+        <div class="lens-zone" style="flex:1 1 auto;min-height:300px">
+          ${backdrop({r: 174, angles: [200, 290, 20, 110], pulse: 440, tags: [["4 markers in view", "left:16px;top:58px"], ["library v1", "right:16px;top:58px"]]})}
+          ${ring(312, "1 10")}
+          <div class="lens" style="width:236px;height:236px">${mat(term("box", "loop", 200, 94) + '<div class="beam"></div>', "position:absolute;inset:0")}</div>
+          <div class="dop g1" style="left:calc(50% - 166px);top:calc(50% + 66px)">${term("box", "mini ghostt", 44, 21)}<span>1</span></div>
+          <div class="dop g2" style="left:calc(50% - 31px);top:calc(50% + 116px)">${term("box", "mini ghostt", 44, 21)}<span>2</span></div>
+          <div class="dop g3" style="left:calc(50% + 104px);top:calc(50% + 66px)">${term("blade", "mini ghostt", 44, 21)}<span>3</span></div>
+        </div>
+        <form class="sheet" id="loginForm" method="post">
+          <div style="display:flex;align-items:center;gap:10px">${LOGO(36)}${WORD(32)}</div>
+          <p class="sm muted" style="margin-top:-6px">Find the double before you buy.</p>
+          ${S.loginNote ? `<div class="note">${ic("info", 16)}<span>${esc(S.loginNote)}</span></div>` : ""}
+          <label class="f">Username<input class="in" name="username" autocomplete="username" autocapitalize="none" required></label>
+          <label class="f">Password<input class="in" name="password" type="password" autocomplete="current-password" required></label>
+          <div id="loginError" role="alert">${S.loginErr ? `<div class="out err" style="padding:10px 12px;align-items:center"><span class="ic" style="width:28px;height:28px">${ic("alert", 16, 2.4)}</span><div class="sm" style="font-weight:600">${esc(S.loginErr)}</div></div>` : ""}</div>
+          <button type="submit" class="btn">Log in ${ic("arrow", 18)}</button>
+          <p class="cap" style="text-align:center">Habib University × Thal Engineering · Kaavish</p>
+        </form></div>`}),
 
-    A: () => ({node:"UC-1 · FR-3", title:"Identify from a sample", body:
-      `<p>Put the terminal in the white area of the marker mat. Keep all four black squares in the frame. Hold the phone straight down, about 30 cm above the mat.</p>
-      ${btn("Take photo", "shoot")}
-      ${btn("Choose from gallery", "pick", true)}
-      <p class="small">The photo goes only to the Doppel server on this network.</p>`}),
-
-    B: () => ({node:"FR-3.2", title:"Check your photo", body:
-      `${img(S.c.url, "Your photo", 300)}
-      <p>Are all four black squares visible and is the terminal sharp?</p>
-      ${btn("Search the library", "search")}
-      ${btn("Retake", "startCaseKeep", true)}`}),
-
-    W: () => ({node:"FR-4 · FR-6", title:"Searching", body:
-      `${img(S.c.url, "Your photo", 220)}<div class="spin" aria-hidden="true"></div>
-      <p style="text-align:center">Finding the markers and comparing with the library…</p>
-      <p class="small" style="text-align:center">The first search after starting the server takes longer while the model loads.</p>`}),
-
-    RETAKE: () => ({node:"Photo check", title:"Retake photo", body:
-      out("need", "Photo check", "Retake needed", esc(S.c.err)) +
-      btn("Retake photo", "shoot") + btn("Choose another photo", "pick", true)}),
-
-    ERR: () => ({node:"Error", title:"Could not identify", body:
-      out("none", "Error", "Search failed", esc(S.c.err)) + btn("Try again", "search") + btn("Retake", "startCaseKeep", true)}),
-
-    G: () => {
-      const r = S.c.res, cands = r.candidates || [];
-      const banner = out("neutral", "Advisory", "Ranked options", "Compare the photos. A PD engineer decides.");
-
-      return {node:"FR-6.4 · FR-6.5", title:"Result", body:
-        banner +
-        `<div class="grid2">${img(S.c.url, "Your photo", 150)}${img(r.crop, r.crop ? "What was searched" : "No crop", 150)}</div>` +
-
-        `<div class="h3">Up to three options</div>` +
-        cands.map(candCard).join("") + diffTable(cands) +
-
-        (S.account.role === "user"
-          ? '<div class="note">Viewer login: a PD engineer records the decision.</div>'
-          : btn("No verified match", "noMatch", true) +
-        btn("Reject all, with a reason", "reject", true) +
-        btn("Escalate to senior reviewer", "escalate", true)) +
-        `<div>${row("Library version", r.library_version)}${row("Check reference", r.reference)}${row("Model", (r.model_id || "").split("/").pop() + " · " + r.variant)}</div>`};
+    ov: () => {
+      const a = S.account, h = S.health;
+      const n = h ? h.terminals_in_index : "—";
+      return {nav: "ov", body:
+      `<div class="col">
+        <div class="ov-greet" style="display:flex;align-items:center;gap:10px;padding-top:52px">${LOGO(30)}<div><div class="cap">Welcome back</div><div style="font:600 15px/20px var(--font)">${esc(a.username)} · ${esc(ROLE[a.role])}</div></div>
+          <button type="button" class="iconbtn" style="margin-left:auto" data-go="home" aria-label="Account and tools">${ic("user", 20)}</button></div>
+        <section class="ov-hero" style="display:flex;flex-direction:column;gap:14px" aria-labelledby="ovh">
+          <div class="lens-zone" style="height:262px;margin:0 -20px">
+            ${backdrop({r: 146, angles: [200, 340, 20, 160], pulse: 360})}
+            ${ring(236, "2 9")}
+            <div class="lens" style="width:180px;height:180px">${mat(term("box", "draw", 160, 75), "position:absolute;inset:0")}</div>
+            <span class="chip plain" style="position:absolute;left:20px;top:22px">${ic("stack", 16)}<span class="mono">${esc(n)}</span>&nbsp;enrolled</span>
+            <span class="chip adv" style="position:absolute;right:20px;bottom:22px;box-shadow:0 0 0 1px var(--border)">${ic("info", 16)}Advisory</span>
+          </div>
+          <div class="hero-copy" style="display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center">
+            <h1 class="h1" id="ovh">Is it already on the shelf?</h1>
+            <p class="body muted">Check whether Thal already stocks a terminal before PD buys it.</p>
+            <div style="display:flex;gap:10px;width:100%">
+              <button type="button" class="big p" data-go="startCase">${ic("camera", 26)}<span>Identify from a sample</span></button>
+              <button type="button" class="big s" data-go="startMpn">${ic("search", 26)}<span>Look up an MPN</span></button>
+            </div>
+            <div class="steps" style="width:100%;margin-top:6px" aria-label="How it works, five steps"><div><b></b>Photo</div><div><b></b>Crop</div><div><b></b>Compare</div><div><b></b>Decide</div><div><b></b>Log</div></div>
+          </div>
+        </section>
+        ${!h ? out("err", "wifi", "Server", "Server not reachable", "Check the laptop is running and the phone is on the same Wi-Fi.") : ""}
+        <div class="ov-grid">
+        <section id="thal" class="card pad" aria-labelledby="h-thal" style="display:flex;flex-direction:column;gap:12px">
+          <div class="eyebrow">About Thal Engineering</div>
+          <h2 class="h2" id="h-thal">Wiring harnesses, and the terminals inside them</h2>
+          <p class="cap">From Thal’s public Product Catalogue (May 2024):</p>
+          <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px" class="sm">
+            <li>A division of Thal Limited, part of the House of Habib group, established in 1996, starting with car air conditioners.</li>
+            <li>Three business groups: Thermal Systems, Engine Components and Electric Systems.</li>
+            <li>Technical assistance agreements with Denso, Furukawa Electric, Yazaki, Kyungshin and THN.</li>
+            <li>Makes wiring harnesses for vehicle manufacturers in Pakistan, plus appliance harnesses and battery cables. Every harness uses terminals, which is where Doppel comes in.</li>
+          </ul>
+        </section>
+        <section id="how" class="card pad" aria-labelledby="h-how" style="display:flex;flex-direction:column;gap:12px">
+          <div class="eyebrow">The problem Doppel solves</div>
+          <h2 class="h2" id="h-how">How it works</h2>
+          <p class="sm muted">Thal stocks about 3,000 terminals, and many look almost the same. Before PD buys a terminal for a new sample or drawing, someone has to work out whether Thal already has it. Doppel makes that check fast and leaves a logged record of every decision.</p>
+          <ol class="road" style="margin:0;padding:0;list-style:none">
+            ${[["camera", "Photograph", "A PD engineer places the terminal on a printed marker mat and photographs it with a phone."],
+               ["grid", "Crop and compare", "Doppel checks the photo, crops the part using the four markers, and compares it with its library of photographed stock terminals using DINOv3, an image model from Meta."],
+               ["stack", "Rank", "It shows up to three ranked candidates with their library photos. It never claims a result on its own: this is advisory mode."],
+               ["check", "Decide", "The engineer confirms one, rejects them, escalates, or records “Not found in Doppel’s library”."],
+               ["log", "Log", "Every check gets a reference such as <span class=\"mono\">DPL-2026-000123</span> in a tamper-evident log. A typed MPN can also be looked up directly against Thal’s terminal list."]]
+              .map(([i, t, d], k) => `<li class="stage${k === 0 ? " done" : ""}"><span class="dot">${ic(i, 16)}</span><div><div class="h3">${k + 1}. ${t}</div><div class="sm muted">${d}</div></div></li>`).join("")}
+          </ol>
+          <p class="cap">Doppel never connects to or changes SAP, and never says two parts are interchangeable.</p>
+        </section>
+        <section id="metrics" class="card pad wide" aria-labelledby="h-met" style="display:flex;flex-direction:column;gap:12px">
+          <div class="eyebrow">Metrics · real, Phase 1</div>
+          <h2 class="h2" id="h-met">How well it works so far</h2>
+          <div class="metrics">
+            <div class="metric"><span class="n">100</span><span class="l">Terminals photographed (session 2, Dec 2026)</span></div>
+            <div class="metric"><span class="n">399</span><span class="l">Photos taken, in 4 passes: top, bottom, side, random throw</span></div>
+            <div class="metric"><span class="n">${esc(n)}</span><span class="l">Terminals in current library</span></div>
+            <div class="metric"><span class="n">20</span><span class="l">Terminals kept out as “unknown parts” to test “Not found”</span></div>
+            <div class="metric wide"><span class="n">17.4 <span style="font-size:16px;font-weight:600">pixels per mm</span></span><span class="l">Capture resolution (about 0.06 mm per pixel)</span></div>
+            <div class="metric wide"><span class="l">Right terminal ranked first</span><span class="n">28 of 74 <span style="font-size:16px;font-weight:600">test photos</span></span><span class="l">38%, range 28–49%</span>
+              <div class="meter" role="img" aria-label="38%, range 28 to 49%"><s style="left:28%;width:21%"></s><i style="left:0;width:38%"></i></div></div>
+            <div class="metric wide"><span class="l">Right terminal in the top 3</span><span class="n">50 of 74 <span style="font-size:16px;font-weight:600">test photos</span></span><span class="l">68%, range 56–77%</span>
+              <div class="meter" role="img" aria-label="68%, range 56 to 77%"><s style="left:56%;width:21%"></s><i style="left:0;width:68%"></i></div></div>
+          </div>
+          <p class="cap">Test photos were taken the same day, under the same lamp, of the same pieces. These are upper bounds, not field accuracy. Ranges are 95% intervals.</p>
+          <p class="cap">A second model setting (CLS) is under evaluation.</p>
+        </section>
+        <section id="road" class="card pad" aria-labelledby="h-road" style="display:flex;flex-direction:column;gap:12px">
+          <div class="eyebrow">Roadmap</div><h2 class="h2" id="h-road">Where it goes next</h2>
+          <ol class="road" style="margin:0;padding:0;list-style:none">
+            <li class="stage done"><span class="dot">${ic("check", 16, 2.6)}</span><div><div class="h3">Done · Kaavish I, Dec 2026</div><div class="sm muted">100 terminals photographed, library v1, advisory identification, MPN lookup with “A / B” and “A OR B”, the decision log with references, logins with three roles.</div></div></li>
+            <li class="stage"><span class="dot">${ic("arrow", 16)}</span><div><div class="h3">Next · Kaavish II</div><div class="sm muted">The next 100 terminals from Thal; “Need another view” guidance; drawing check (read terminal MPNs from customer drawings with OCR); backlog and timing of about 200 open items; a possible-duplicates list; calibrated confidence before the app ever says more than “advisory”; an enrolment screen.</div></div></li>
+            <li class="stage"><span class="dot">${ic("stack", 16)}</span><div><div class="h3">Beyond</div><div class="sm muted">Thal’s full list of about 3,000 terminals, then other part families such as connectors and housings.</div></div></li>
+          </ol>
+        </section>
+        <section id="team" class="card pad" aria-labelledby="h-team" style="display:flex;flex-direction:column;gap:12px">
+          <div class="eyebrow">Team</div><h2 class="h2" id="h-team">Who built it</h2>
+          <div class="rows">${row("Team", "[Team member names and roles]")}${row("Supervisor", "[Supervisor]")}${row("Thal contact", "[Thal contact, if approved]")}${row("University", "Habib University")}${row("Programme", "Kaavish [year]")}</div>
+        </section>
+        </div>
+      </div>`};
     },
+
+    home: () => {
+      const a = S.account, h = S.health;
+      return {nav: "home", body:
+      `${bar("More", "Tools", modeChip(), "ov")}
+      <div class="col narrow">
+        <div class="card pad" style="display:flex;align-items:center;gap:12px">
+          <span class="badge" style="width:48px;height:48px;background:var(--primary-subtle);color:var(--primary);font:700 18px/1 var(--font)">${esc(a.username[0].toUpperCase())}</span>
+          <div style="flex:1;min-width:0"><div class="cap">Signed in as</div><div class="h3">${esc(a.username)}</div></div><span class="chip plain">${esc(ROLE[a.role])}</span>
+        </div>
+        ${!h ? out("err", "wifi", "Server", "Server not reachable", "Check the laptop is running and the phone is on the same Wi-Fi.") : ""}
+        ${h && !h.index_loaded ? out("need", "alert", "Setup", "No library index yet", "Run scripts/embed_photos.py and scripts/build_index.py on the laptop.") : ""}
+        ${h && h.mode === "advisory" ? note("Advisory mode: Doppel ranks the options for review. A PD engineer decides every answer.") : ""}
+        <div class="eyebrow" style="margin-top:4px">Tools</div>
+        <button type="button" class="tool rise" data-go="startCase"${h && h.index_loaded ? "" : " disabled"}><span class="ti">${ic("camera", 22)}</span><span><span class="tt" style="display:block">Identify from a sample</span><span class="td">Photograph the terminal on the marker mat. See up to three options.</span></span><span class="chev">${ic("chev", 20)}</span></button>
+        <button type="button" class="tool rise" style="animation-delay:.05s" data-go="startMpn"><span class="ti">${ic("search", 22)}</span><span><span class="tt" style="display:block">Look up an MPN</span><span class="td">Check a manufacturer part number against Thal’s terminal list.</span></span><span class="chev">${ic("chev", 20)}</span></button>
+        <button type="button" class="tool rise" style="animation-delay:.1s" data-go="startLib"><span class="ti">${ic("stack", 22)}</span><span><span class="tt" style="display:block">Browse the stock library</span><span class="td"><span class="mono">${h ? esc(h.terminals_in_index) : "—"}</span> terminals with photos and details</span></span><span class="chev">${ic("chev", 20)}</span></button>
+        ${canDecide() ? `<button type="button" class="tool rise" style="animation-delay:.15s" data-go="startLog"><span class="ti">${ic("log", 22)}</span><span><span class="tt" style="display:block">Decision log</span><span class="td">Recent checks and a tamper check of the log.</span></span><span class="chev">${ic("chev", 20)}</span></button>` : ""}
+        <button type="button" class="tool" disabled aria-disabled="true"><span class="ti">${ic("lock", 22)}</span><span><span class="tt" style="display:block">Check a drawing</span><span class="td">Read MPNs from a drawing. Kaavish II.</span></span><span class="chip plain" style="margin-left:auto">Kaavish II</span></button>
+        <div class="eyebrow" style="margin-top:8px">App</div>
+        <button type="button" class="tool" data-go="about"><span class="ti">${ic("info", 22)}</span><span class="tt">About Doppel</span><span class="chev">${ic("chev", 20)}</span></button>
+        ${B("Log out", "logout", "sec", "logout")}
+      </div>`};
+    },
+
+    A: () => ({nav: "A", body:
+      `${bar("Identify · step 1 of 3", "Photograph the sample", "", "ov")}
+      <div class="col narrow">
+        <div class="card" style="padding:0;overflow:hidden">
+          <svg viewBox="0 0 350 230" width="100%" role="img" aria-label="Phone held straight down over the marker mat with the terminal in the middle">
+            <rect width="350" height="230" fill="var(--sunken)"/>
+            <g transform="translate(70 150)"><path d="M0 50 L30 0 H200 L230 50 Z" fill="#FBFBF8" stroke="#94A3B8"/>
+              <rect x="40" y="6" width="12" height="7" fill="#111"/><rect x="178" y="6" width="12" height="7" fill="#111"/><rect x="18" y="38" width="14" height="8" fill="#111"/><rect x="198" y="38" width="14" height="8" fill="#111"/></g>
+            <g transform="translate(140 167) scale(.22)">${TERM.box.replace(/<svg[^>]*>/, "").replace("</svg>", "").replace("__CLS__", "")}</g>
+            <g stroke="var(--primary)" stroke-dasharray="4 4" stroke-width="1.5" fill="none"><path d="M150 92 L100 160"/><path d="M200 92 L270 160"/></g>
+            <rect x="140" y="20" width="70" height="74" rx="12" fill="#0B0F14"/><rect x="146" y="26" width="58" height="62" rx="7" fill="#1E293B"/><circle cx="175" cy="57" r="9" fill="none" stroke="var(--accent-on-dark)" stroke-width="2"/>
+            <path d="M228 30 V140" stroke="var(--text-3)" stroke-width="1.2"/><path d="M223 30 H233 M223 140 H233" stroke="var(--text-3)" stroke-width="1.2"/>
+          </svg>
+        </div>
+        <div class="out cand"><span class="ic">${ic("camera", 20, 2.2)}</span><div><div class="lab">Capture guide</div><div class="sub" style="margin-top:2px;font-size:15px;line-height:22px">Hold the phone about 30 cm above the mat, straight down, 2x zoom. Keep all four black squares in view.</div></div></div>
+        ${B("Take photo", "shoot", "", "camera")}
+        ${B("Choose from gallery", "pick", "sec", "image")}
+        <p class="cap" style="text-align:center">The photo goes only to the Doppel server on this network.</p>
+      </div>`}),
+
+    B: () => ({nav: "A", body:
+      `${bar("Identify · step 2 of 3", "Check your photo")}
+      <div class="col narrow" style="align-items:stretch">
+        <div class="lens-zone" style="height:300px;margin:0 -20px">${ring(290, "2 9")}<button type="button" class="lens" data-zoom="Your photo" style="padding:0;width:250px;height:250px">${photo(S.c.url,250,"Your photo")}</button></div>
+        <p class="body" style="text-align:center">Are all four black squares visible and is the terminal sharp?</p>
+        ${B("Search the library", "search", "", "search")}
+        ${B("Retake", "startCaseKeep", "sec", "camera")}
+      </div>`}),
+
+    W: () => ({nav: "A", body:
+      `${bar("Identify · step 3 of 3", "Searching")}
+      <div class="col narrow" style="align-items:center">
+        <div class="lens-zone" style="height:320px;width:calc(100% + 40px);margin:0 -20px">${backdrop({r: 150, angles: [30, 150, 270], pulse: 380})}${ring(290, "1 8")}
+          <div class="lens" style="width:230px;height:230px">${mat(term("box", "", 180, 84) + '<div class="beam fast"></div>', "position:absolute;inset:0")}</div></div>
+        <div class="stepdots" aria-hidden="true"><span>Markers</span><span>Crop</span><span>Compare</span></div>
+        <div class="spinner" role="progressbar" aria-label="Searching"></div>
+        <p class="body" style="text-align:center">Finding the markers and comparing with the library…</p>
+        <p class="cap" style="text-align:center">The first search after starting the server takes longer while the model loads.</p>
+      </div>`}),
+
+    RETAKE: () => ({nav: "A", body:
+      `${bar("Identify", "Photo rejected")}
+      <div class="col narrow">
+        <div class="lens-zone" style="height:260px;margin:0 -20px">${ring(250, "2 9")}<div class="lens" style="width:200px;height:200px;box-shadow:0 0 0 6px var(--card),0 0 0 8px var(--err)">${mat(`<span style="color:var(--err)">${ic("alert", 44, 2)}</span>`, "position:absolute;inset:0")}</div></div>
+        ${out("err","alert","Photo rejected","Retake needed",esc(S.c.err))}
+        ${B("Retake photo","shoot","","camera")}
+        ${B("Choose another photo","pick","sec")}
+      </div>`}),
+
+    ERR: () => ({nav:"A",body:`${bar("Error","Could not identify")}
+      <div class="col narrow">${out("err","alert","Error","Search failed",esc(S.c.err))}
+      ${B("Try again","search")}${B("Retake","startCaseKeep","sec")}</div>`}),
+    G: () => {
+      const r = S.c.res, cands = r.candidates || [], i = Math.min(S.ci, cands.length - 1), c = cands[i];
+      return {nav: "A", body:
+      `${bar("Identify · result", "Ranked candidates (advisory)")}
+      <div class="col narrow">
+        <div class="card" style="display:flex;align-items:center;gap:14px;padding:10px">
+          ${sampleLens(84)}
+          <div style="display:flex;flex-direction:column;gap:3px"><span class="h3">Your sample</span><span class="cap">${r.crop ? "Cropped by the four markers" : "Reopened check · photo not stored"}</span><span class="mono" style="font-size:13px">${esc(r.reference)}</span></div>
+        </div>
+        <div class="deck" aria-roledescription="carousel" aria-label="Up to three candidates">
+          <div class="ghostcard" style="left:30px;right:30px;top:0;opacity:.55"></div><div class="ghostcard" style="left:14px;right:14px;top:10px;opacity:.85"></div>
+          <article class="cardc deal" aria-label="Candidate ${i + 1} of ${cands.length}">
+            <div style="display:flex;align-items:center;gap:8px"><span class="chip adv">Candidate ${i + 1} of ${cands.length}</span><span class="mono cap" style="margin-left:auto">${esc(c.terminal_id)} · ${esc(c.local_or_imported)}</span></div>
+            <div style="display:flex;gap:8px">${["P1", "P2"].map((p, k) => `<button type="button" data-zoom="${esc(c.terminal_id)} · library ${p}" style="flex:1;padding:0;border:0;background:none;position:relative" aria-label="Enlarge ${p}">${libraryPhoto(c,p,92)}<span class="mono" style="position:absolute;left:6px;bottom:6px;font-size:11px;background:rgba(15,23,42,.75);color:#fff;padding:1px 6px;border-radius:6px">${p}</span></button>`).join("")}</div>
+            <div class="mono" style="font:700 22px/26px var(--mono)">${esc(c.sap_no)}</div>
+            <div class="sm muted"><span class="mono" style="color:var(--text)">${esc(c.mpn)}</span> · ${esc(c.maker)}</div>
+            ${canDecide() ? `<button type="button" class="btn" style="margin-top:auto" data-go="pick${i}">Choose option ${i + 1}</button>` : ""}
+          </article>
+        </div>
+        <div class="pager">
+          <button type="button" class="iconbtn" data-go="prevC" aria-label="Previous candidate"${i === 0 ? " disabled style=\"opacity:.4\"" : ""}>${ic("back", 20)}</button>
+          <div class="dots" aria-hidden="true">${cands.map((_, k) => `<i${k === i ? ' class="on"' : ""}></i>`).join("")}</div>
+          <button type="button" class="iconbtn" data-go="nextC" aria-label="Next candidate"${i === cands.length - 1 ? " disabled style=\"opacity:.4\"" : ""}>${ic("chev", 20)}</button>
+        </div>
+        ${diffTable(cands)}
+        ${canDecide()
+          ? `<div class="btnrow">${B("Reject all", "reject", "sec sm", "x")}${B("Escalate", "escalate", "sec sm", "flag")}</div>${B("Not found in Doppel’s library", "noMatch", "sec sm", "nf")}`
+          : out("nf", "user", "Viewer", "Read only", "Viewer login: a PD engineer records the decision.")}
+        <div class="card pad"><div class="eyebrow" style="margin-bottom:4px">Check details</div><div class="rows">${row("Check reference", r.reference, true)}${r.model_id ? row("Library version", r.library_version)+row("Model", (r.model_id || "").split("/").pop().replace("-pretrain-lvd1689m", "") + " · " + r.variant, true) : ""}</div></div>
+      </div>`};
+    },
+
+    NV: () => ({nav: "A", body:
+      `${bar("Identify · another view", S.c.res.next_view.view_code === "bottom" ? "Not sure yet: flip it over" : "Need another view")}
+      <div class="col narrow">
+        <div class="lens-zone" style="height:290px;margin:0 -20px">${ring(280, "2 9")}
+          <div class="lens" style="width:230px;height:230px">${mat(`<div class="flipv" style="transform:scaleY(-1)">${term("box", "", 180, 84)}</div>`, "position:absolute;inset:0")}</div>
+          <span class="chip plain" style="position:absolute;left:50%;bottom:10px;transform:translateX(-50%)">${ic("flip", 16)}Next view: <span class="mono">${esc(S.c.res.next_view.view_code)}</span></span></div>
+        ${out("need", "flip", "Need another view", S.c.res.next_view.instruction_text, "The first photo was not enough to rank the options. Photograph the view shown above.")}
+        ${B("Take photo", "shoot", "", "camera")}
+        ${S.c.res.candidates.length ? B("Back to options", "G", "sec") : ""}
+      </div>`}),
 
     N: () => {
-      const x = S.c.chosen, r = S.c.res;
-      return {node:"FR-6.8 · FR-8", title:"Confirm terminal", body:
-        `<div class="grid3">${img(S.c.url, "Yours", 110)}${img(thumbUrl(x.terminal_id, "P1"), "P1", 110, x.terminal_id + " · library P1")}${img(thumbUrl(x.terminal_id, "P2"), "P2", 110, x.terminal_id + " · library P2")}</div>
-        <div>${row("Terminal", x.terminal_id)}${row("SAP number", dash(x.sap_no))}${row("Part number", dash(x.part_no))}${row("Maker / MPN", dash((x.maker || "") + " " + (x.mpn || "")).trim())}${row("Similarity", x.score.toFixed(3))}</div>
-
-        <fieldset><legend>Condition of the sample</legend><div class="radio">
-          ${["Loose", "Crimped", "In housing"].map((v, i) => `<label><input type="radio" name="cond" value="${v}"${i ? "" : " checked"}>${v}</label>`).join("")}
-        </div></fieldset>
-        <p>Nothing is final until you press Confirm.</p>
-        ${btn("Confirm", "confirm")}${btn("Back to options", "__back", true)}`};
+      const x = S.c.chosen;
+      return {nav: "A", body:
+      `${bar("Decide · option " + (x._i + 1), "Confirm terminal")}
+      <div class="col narrow">
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+          <div style="display:flex;flex-direction:column;gap:4px;align-items:center">${sampleLens(96)}<span class="cap">Yours</span></div>
+          <div style="display:flex;flex-direction:column;gap:4px">${libraryPhoto(x,"P1",104)}<span class="cap" style="text-align:center">Library P1</span></div>
+          <div style="display:flex;flex-direction:column;gap:4px">${libraryPhoto(x,"P2",104)}<span class="cap" style="text-align:center">Library P2</span></div>
+        </div>
+        <div class="card pad" style="padding-top:4px;padding-bottom:4px"><div class="rows">${row("Terminal", x.terminal_id, true)}${row("SAP number", dash(x.sap_no), true)}${row("Part number", dash(x.part_no), true)}${row("Maker", dash(x.maker))}${row("MPN", dash(x.mpn), true)}</div></div>
+        <fieldset class="seg"><legend>Condition of the sample</legend>
+          ${["Loose", "Crimped", "In housing"].map((v, k) => `<label><input type="radio" name="cond" value="${v}"${k ? "" : " checked"}><span>${v}</span></label>`).join("")}</fieldset>
+        ${note("Nothing is final until you press Confirm.")}
+        ${B("Confirm", "confirm", "", "check")}${B("Back to options", "__back", "sec")}
+      </div>`};
     },
 
-    REJ: () => ({node:"FR-6.8", title:"Reject all options", body:
-      `<label class="f">Reason<select id="rejReason"><option>None of these is the part</option><option>Photo or size looks wrong</option><option>Sample is damaged or in a housing</option><option>Other</option></select></label>
-      <label class="f">Note (optional)<textarea id="rejNote"></textarea></label>
-      ${btn("Reject and log", "rejectDo")}${btn("Escalate instead", "escalate", true)}`}),
+    REJ: () => ({nav: "A", body:
+      `${bar("Decide", "Reject all options")}
+      <div class="col narrow">
+        <label class="f">Reason<select class="in" id="rejReason"><option>None of these is the part</option><option>Photo or size looks wrong</option><option>Sample is damaged or in a housing</option><option>Other</option></select></label>
+        <label class="f">Note (optional)<textarea class="in" id="rejNote"></textarea></label>
+        ${B("Reject and log", "rejectDo", "", "x")}${B("Escalate instead", "escalate", "sec", "flag")}
+      </div>`}),
 
-    ESC: () => ({node:"FR-8.1", title:"Escalate to senior reviewer", body:
-      `<p>Log the escalation and share the reference with a senior reviewer.</p>
-      <label class="f">Note for the reviewer (optional)<textarea id="escNote"></textarea></label>
-      ${btn("Escalate and log", "escalateDo")}`}),
+    ESC: () => ({nav: "A", body:
+      `${bar("Decide", "Escalate to senior reviewer")}
+      <div class="col narrow">
+        <p class="body">Log the escalation and share the reference with a senior reviewer.</p>
+        <label class="f">Note for the reviewer (optional)<textarea class="in" id="escNote"></textarea></label>
+        ${B("Escalate and log", "escalateDo", "", "flag")}
+      </div>`}),
 
     Z: () => {
-      const c = S.c, st = c.status; let body = "";
-      if (st === "Confirmed") body = out("match", "Logged", "You confirmed: " + (c.chosen.sap_no || c.chosen.terminal_id),
-          esc(((c.chosen.maker || "") + " " + (c.chosen.mpn || "")).trim()) + ". Look this number up in SAP yourself; Doppel does not connect to SAP.") +
-        (c.chosen.sap_no ? `<button type="button" class="btn sec" data-go="copySap">Copy SAP number</button><p class="small" id="copyMsg" role="status"></p>` : "");
-      if (st === "No verified match") body = out("neutral", "Logged", st, esc(c.message)) + btn("Look up an MPN", "startMpn");
-      if (st === "Rejected") body = out("neutral", "Logged", "Rejected", "Reason: " + esc(c.reason) + ".");
-      if (st === "Escalated") body = out("need", "Logged", "Escalated", "Share this reference with a senior reviewer.");
-      return {node:"FR-9", title:"Check logged", body: body +
-        `<div>${row("Check reference", c.res.reference)}${row("Decision reference", c.decisionRef)}${c.condition ? row("Sample condition", c.condition) : ""}${row("Check time", elapsed(c.start, c.end))}</div>` +
-        btn("Identify another terminal", "startCase") + btn("Home", "home", true)};
+      const c = S.c, st = c.status; let box = "";
+      if (st === "Confirmed") box = out("ok", "check", "Logged", "You confirmed: " + (c.chosen.sap_no || c.chosen.terminal_id), esc(((c.chosen.maker || "") + " " + (c.chosen.mpn || "")).trim()) + ". Look this number up in SAP yourself; Doppel does not connect to SAP.")
+        + `<button type="button" class="btn sec" data-go="copySap">${ic("copy", 20)}Copy SAP number</button><p class="cap" id="copyMsg" role="status"></p>`;
+      if (st === "Not found") box = out("nf", "nf", "Logged", "Not found in Doppel’s library", esc(c.message)) + B("Look up an MPN", "startMpn", "", "search");
+      if (st === "Rejected") box = out("nf", "x", "Logged", "Rejected", "Reason: " + esc(c.reason) + ".");
+      if (st === "Escalated") box = out("need", "flag", "Logged", "Escalated", "Share this reference with a senior reviewer.");
+      return {nav: "A", body:
+      `<header class="bar"><div class="t" style="padding-left:4px"><div class="node">Check logged</div><h1 class="title">${esc(st === "Confirmed" ? "Terminal confirmed" : st)}</h1></div></header>
+      <div class="col narrow">
+        <div class="lens-zone" style="height:200px;margin:0 -20px">${ring(190, "2 9")}
+          <div class="stamp" style="width:120px;height:120px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--card);box-shadow:0 0 0 4px ${st === "Confirmed" ? "var(--ok)" : st === "Escalated" ? "var(--need)" : "var(--nf)"};color:${st === "Confirmed" ? "var(--ok)" : st === "Escalated" ? "var(--need)" : "var(--nf)"}">${ic(st === "Confirmed" ? "check" : st === "Escalated" ? "flag" : st === "Rejected" ? "x" : "nf", 52, 2.4)}</div></div>
+        ${box}
+        <div class="card pad" style="padding-top:4px;padding-bottom:4px"><div class="rows">${row("Check reference", c.res.reference, true)}${row("Decision reference", c.decisionRef, true)}${c.condition ? row("Sample condition", c.condition) : ""}${row("Check time", elapsed(c.start, c.end))}</div></div>
+        ${B("Identify another terminal", "startCase", "", "camera")}${B("Overview", "ov", "sec")}
+      </div>`};
     },
 
     M1: () => {
       const m = S.m;
-      return {node:"FR-7.5 · FR-7.6", title:"Look up an MPN", body:
-        `<form id="mpnForm" class="stack" novalidate>
-          <label class="f">Maker (optional)<input type="text" id="mMaker" value="${esc(m.maker)}" autocomplete="off"></label>
-          <label class="f">MPN<input type="text" id="mMpn" value="${esc(m.mpn)}" autocomplete="off" autocapitalize="characters"></label>
-          <button type="submit" class="btn">Look up</button></form>
-        <p class="small">Separate two numbers with / or OR. Check similar numbers manually.</p>
-        ${m.res ? mpnResult(m.res) : ""}`};
+      return {nav: "M1", body:
+      `${bar("Lookup", "Look up an MPN", "", "ov")}
+      <div class="col narrow">
+        <form id="mpnForm" class="card pad" style="display:flex;flex-direction:column;gap:12px" novalidate>
+          <label class="f">Maker (optional)<input class="in" type="text" id="mMaker" value="${esc(m.maker)}" autocomplete="off"></label>
+          <label class="f">MPN<input class="in mono" type="text" id="mMpn" value="${esc(m.mpn)}" autocomplete="off" autocapitalize="characters"></label>
+          <button type="submit" class="btn">${ic("search", 20)}Look up</button>
+          <p class="cap">Separate two numbers with / or OR. Check similar numbers manually.</p>
+        </form>
+        ${m.res ? `<div class="rise" style="display:flex;flex-direction:column;gap:10px">${mpnResult(m.res)}</div>` : `<div class="lens-zone" style="height:180px;margin:0 -20px;opacity:.9">${ring(170, "2 9")}<div class="lens" style="width:120px;height:120px">${mat(`<span class="mono" style="font:700 15px/1 var(--mono);color:var(--text-3)">EXAMPLE-123</span>`, "position:absolute;inset:0")}</div></div>`}
+      </div>`};
     },
 
     L1: () => {
       const q = S.lib.q.trim().toUpperCase().replace(/[\s\-.\/]/g, "");
-      const list = (S.terms || []).filter(t => !q || [t.terminal_id, t.sap_no, t.mpn, t.part_no].some(v => String(v || "").toUpperCase().replace(/[\s\-.\/]/g, "").includes(q)));
-      return {node:"Library", title:"Stock library", body:
-        `<label class="f">Filter by code, SAP number, part number or MPN<input type="text" id="libQ" value="${esc(S.lib.q)}" autocomplete="off"></label>
-        <p class="small">${list.length} of ${(S.terms || []).length} terminals</p>
-        <div class="grid3">${list.map(t => `<button type="button" class="tile" data-go="libOpen" data-tid="${esc(t.terminal_id)}">
-          <div class="ph"><img src="${thumbUrl(t.terminal_id, "P1")}" alt="${esc(t.terminal_id)}" loading="lazy" onerror="this.parentNode.textContent='no photo'"></div>
-          <b>${esc(t.terminal_id)}</b><span class="small">${esc(t.mpn || "")}</span></button>`).join("")}</div>`};
+      const all = S.terms || [], list = all.filter(t => !q || [t.terminal_id, t.sap_no, t.mpn, t.part_no].some(v => String(v || "").toUpperCase().replace(/[\s\-.\/]/g, "").includes(q)));
+      return {nav: "L1", body:
+      `${bar("Library", "Stock library", "", "ov")}
+      <div class="col">
+        <label class="f"><span class="sr">Filter by code, SAP number, part number or MPN</span>
+          <span style="position:relative;display:block"><span style="position:absolute;left:14px;top:14px;color:var(--text-3)">${ic("search", 20)}</span><input class="in" type="search" id="libQ" value="${esc(S.lib.q)}" placeholder="Code, SAP, part no. or MPN" autocomplete="off" style="padding-left:44px"></span></label>
+        <p class="cap"><span class="mono">${list.length}</span> of <span class="mono">${all.length}</span> terminals</p>
+        <div class="grid2 lib">${list.map((t, k) => `<button type="button" class="tile rise" style="animation-delay:${Math.min(k, 8) * .03}s" data-go="libOpen" data-tid="${esc(t.terminal_id)}">
+          ${libraryPhoto(t,"P1",96)}
+          <b>${esc(t.terminal_id)}</b><span class="cap mono">${esc(t.mpn)}</span></button>`).join("")}</div>
+      </div>`};
     },
 
     L2: () => {
       const t = S.lib.sel;
-      return {node:"Library · " + t.terminal_id, title:t.mpn || t.terminal_id, body:
-        `<div class="grid2">${img(thumbUrl(t.terminal_id, "P1"), "P1", 160, t.terminal_id + " · library P1")}${img(thumbUrl(t.terminal_id, "P2"), "P2", 160, t.terminal_id + " · library P2")}</div>
-        <div class="h3">Enrolment coverage</div><p class="small">T4 identity sign-off only. View codes are provisional. No record is PD-Verified.</p>
-        <div>${row("Recorded views", t.approved_views.join(", ") || "None")}${row("Missing views", t.missing_views.join(", ") || "None")}</div>
-        <div>${row("Code", t.terminal_id)}${row("SAP number", dash(t.sap_no))}${row("Part number", dash(t.part_no))}${row("MPN", dash(t.mpn))}${row("Maker", dash(t.maker))}${row("Local / imported", dash(t.local_or_imported))}
-        ${row("Male/female", dash(t.gender))}${row("Plating", dash(t.plating))}${row("Sealed", dash(t.sealed))}${row("Wire range", dash(t.wire_range))}</div>
-        <p class="small">Blank features are waiting for Thal's details sheet.</p>`};
+      return {nav: "L1", body:
+      `${bar("Library · " + t.terminal_id, t.mpn)}
+      <div class="col narrow">
+        <div class="grid2">${["P1", "P2"].map((p, k) => `<button type="button" data-zoom="${esc(t.terminal_id)} · library ${p}" style="padding:0;border:0;background:none;position:relative" aria-label="Enlarge ${p}">${libraryPhoto(t,p,130)}<span class="mono" style="position:absolute;left:6px;bottom:6px;font-size:11px;background:rgba(15,23,42,.75);color:#fff;padding:1px 6px;border-radius:6px">${p}</span></button>`).join("")}</div>
+        <div class="card pad" style="padding-top:4px;padding-bottom:4px"><div class="rows">${row("Code", t.terminal_id, true)}${row("SAP number", dash(t.sap_no), true)}${row("Part number", dash(t.part_no), true)}${row("MPN", dash(t.mpn), true)}${row("Maker", dash(t.maker))}${row("Local / imported", dash(t.local_or_imported))}${row("Male / female", dash(t.gender))}${row("Plating", dash(t.plating))}${row("Sealed", dash(t.sealed))}${row("Wire range", dash(t.wire_range))}</div></div>
+        ${S.account.role === "admin" ? `<div class="card pad" style="display:flex;flex-direction:column;gap:8px"><div class="eyebrow">View coverage · admin</div><p class="cap">T4 identity sign-off only. View codes are provisional. No record is PD-Verified.</p>
+          <div class="rows">${row("Recorded views", t.approved_views.join(", ") || "None")}${row("Missing views", t.missing_views.join(", ") || "None")}</div></div>` : ""}
+        <p class="cap">Blank features are waiting for Thal’s details sheet.</p>
+      </div>`};
     },
 
-    about: () => ({node:"About", title:"About Doppel", body:
-      `<p>Doppel: vision-based terminal identification for inventory reuse at Thal Engineering. Habib University Kaavish, Phase 1 proof of concept.</p>
-      <div>${row("Server", S.health ? "connected" : "offline")}${row("Mode", modePill())}${row("Terminals in library", S.health ? S.health.terminals_in_index : "—")}</div>
-      <div class="note">Built with DINOv3 (Meta). Doppel never connects to or changes SAP. Look-alike results are for PD to review; Doppel never says two parts are interchangeable.</div>
-      ${btn("Check the decision log", "verifyLog", true)}<div id="logRes"></div>`})
+    LOG: () => {
+      if (!canDecide()) return {nav: "home", body: `${bar("Decision log", "Decision log")}<div class="col narrow">${out("err", "lock", "403", "Not allowed for your role", "The decision log is for PD engineers and admins.")}</div>`};
+      const labels = {confirm:["Confirmed","ok","check"],reject:["Rejected","nf","x"],
+        escalate:["Escalated","need","flag"],no_match:["Not found in Doppel’s library","nf","nf"]};
+      const items = (S.recent || []).map(entry => {
+        const [what,k,i] = labels[entry.action] || ["Awaiting decision","need","log"];
+        return [esc(entry.reference),what,esc(dash(entry.sap_no)),new Date(entry.time).toLocaleString(),k,i];
+      });
+
+      return {nav: "home", body:
+      `${bar("Admin and PD engineer", "Decision log")}
+      <div class="col narrow">
+        <div class="card pad" style="display:flex;flex-direction:column;gap:12px">
+          <div style="display:flex;align-items:center;gap:12px"><span class="badge" style="background:var(--primary-subtle);color:var(--primary)">${ic("shield", 20)}</span><div><div class="h3">Tamper check</div><div class="cap">Every entry links to the one before it.</div></div></div>
+          ${B("Check the log", "verifyLog", "sec", "link")}
+          <div id="logRes">${S.log ? (S.log.ok ? out("ok", "check", "Decision log", "Chain OK", "Every entry links to the one before it; nothing has been changed.") : out("err", "alert", "Decision log", "Broken", "First bad entry: <span class=\"mono\">" + esc(S.log.first_bad_entry) + "</span>")) : ""}</div>
+        </div>
+        <div class="eyebrow">Recent checks</div>
+        ${!items.length ? '<p class="cap">No recent checks.</p>' : ""}
+        <div class="card pad" style="padding-top:2px;padding-bottom:2px">${items.map(([ref, what, sap, when, k, i]) => `<div class="logrow"><span class="badge" style="background:var(--${k}-bg);color:var(--${k}-tx)">${ic(i, 18, 2.4)}</span>
+          <div style="flex:1;min-width:0"><div class="mono" style="font:600 14px/18px var(--mono)">${ref}</div><div class="cap">${esc(what)}${sap !== "—" ? " · <span class=\"mono\">" + sap + "</span>" : ""}</div></div><span class="cap" style="text-align:right">${when}</span></div>`).join("")}</div>
+        ${S.account.role === "pd_engineer" ? `<form id="openCheck" class="card pad">
+          <label class="f">Check reference<input class="in" name="reference" required placeholder="DPL-YYYY-NNNNNN"></label>
+          <button class="btn" type="submit">Open check</button><div role="alert"></div></form>` : ""}
+
+      </div>`};
+    },
+
+    about: () => {
+      const h = S.health;
+      return {nav: "home", body:
+      `${bar("More", "About Doppel")}
+      <div class="col narrow">
+        <div class="card pad" style="display:flex;align-items:center;gap:12px">${LOGO(48)}<div><div style="display:flex;align-items:baseline;gap:8px">${WORD(28)}</div><div class="cap">Vision-based terminal identification for inventory reuse at Thal Engineering.</div></div></div>
+        <div class="card pad" style="padding-top:4px;padding-bottom:4px"><div class="rows">${row("App version", dash(h?.library_version))}${row("Model", "DINOv3 ViT-S/16")}${row("Library version", h ? h.library_version : "—")}${row("Terminals in library", h ? h.terminals_in_index : "—")}${row("Mode", h ? (h.index_loaded ? "Advisory" : "No library") : "Offline")}${row("Server", h ? "Connected" : "Not reachable")}</div></div>
+        <div class="out cand"><span class="ic">${ic("info", 20, 2.2)}</span><div><div class="lab">Built with DINOv3</div><div class="sub">Image model from Meta. Doppel never connects to or changes SAP, and never says two parts are interchangeable.</div></div></div>
+        <p class="sm" style="text-align:center;font-weight:600">Habib University × Thal Engineering</p>
+        ${B("Log out", "logout", "sec", "logout")}
+      </div>`};
+    }
   };
 
-  function candCard(c, i){
-    return `<div class="cand${i ? "" : " top"}">
-      <div class="chead"><span class="rank">${i + 1}</span><div class="thumbs">${thumb(c.terminal_id, "P1")}${thumb(c.terminal_id, "P2")}</div>
-        <div class="cmeta"><div><strong>${esc(c.sap_no || c.terminal_id)}</strong></div><div>${esc(((c.maker || "") + " " + (c.mpn || "")).trim())}</div>
-        <div class="small">${esc(c.terminal_id)}${c.local_or_imported ? " · " + esc(c.local_or_imported) : ""}</div></div></div>
-
-        <div class="small">Similarity ${c.score.toFixed(3)}</div>
-      ${S.account.role === "user" ? "" : btn("Choose option " + (i + 1), "pick" + i, i > 0, ' style="min-height:44px"')}
-    </div>`;
-  }
-
   function diffTable(cands){
-    const F = [["maker", "Maker"], ["local_or_imported", "Local/imported"],
-               ["gender", "Male/female"], ["plating", "Plating"], ["sealed", "Sealed"]];
-    const val = (c, k) => c[k] || "";
-    const rows = F.filter(([k]) => cands.some(c => val(c, k) !== ""));
-    const head = `<tr><th scope="col">Feature</th>${cands.map((c, i) => `<th scope="col">${i + 1}</th>`).join("")}</tr>`;
-    const body = rows.map(([k, label]) => {
-      const base = String(val(cands[0], k));
-      return `<tr><th scope="row">${esc(label)}</th>${cands.map((c, i) => {
-        const v = String(val(c, k)), d = i > 0 && v !== base;
-        return `<td${d ? ' class="d"' : ""}>${esc(dash(v))}${d ? " *" : ""}</td>`; }).join("")}</tr>`;
-    }).join("");
-    return `<div class="h3">Key differences</div><div style="overflow-x:auto"><table class="diff">${head}${body}</table></div>
-      <p class="small">* differs from option 1. Gender, plating and sealed appear once Thal sends the details sheet.</p>`;
+    const F = [["maker", "Maker"], ["local_or_imported", "Local / imported"], ["gender", "Male / female"], ["plating", "Plating"], ["sealed", "Sealed"]];
+    const head = `<tr><th scope="col">Feature</th>${cands.map((c, i) => `<th scope="col" class="mono">${i + 1}</th>`).join("")}</tr>`;
+    const body = F.map(([k, l]) => { const base = String(cands[0][k] || "");
+      return `<tr><th scope="row">${l}</th>${cands.map((c, i) => { const v = String(c[k] || ""), d = i > 0 && v !== base; return `<td${d ? ' class="d"' : ""}>${esc(dash(v))}${d ? " *" : ""}</td>`; }).join("")}</tr>`; }).join("");
+    return `<div class="card pad"><div class="eyebrow" style="margin-bottom:4px">Key differences</div><div style="overflow-x:auto"><table class="diff">${head}${body}</table></div><p class="cap" style="margin-top:8px">* differs from option 1.</p></div>`;
   }
 
   function mpnResult(j){
-    if (j.checks) return j.checks.map(check => row("MPN", check.query) + mpnResult(check)).join("") + row("Reference", j.reference);
-    const fmt = t => esc(`${t.sap_no || ""} · ${((t.maker || "") + " " + (t.mpn || "")).trim()}${t.terminal_id ? " (" + t.terminal_id + ")" : ""}`);
+    if (j.checks) return `<div class="eyebrow">Each number checked</div>` + j.checks.map(ch => `<div class="card pad" style="display:flex;flex-direction:column;gap:8px"><div class="mono" style="font-weight:700">${esc(ch.query)}</div>${mpnResult(ch)}</div>`).join("") + `<p class="cap">Reference <span class="mono">${esc(j.reference)}</span></p>`;
+    const fmt = t => `<span class="mono">${esc(t.sap_no)}</span> · ${esc(t.maker)} <span class="mono">${esc(t.mpn)}</span> (${esc(t.terminal_id)})`;
     let box;
-    if (j.kind === "in_stock") box = out("match", "Result", "In stock", j.matches.map(fmt).join("<br>"));
-    else if (j.kind === "maker_differs") box = out("need", "Result", "MPN found, maker differs", j.matches.map(fmt).join("<br>") + "<br>Check the maker before treating it as the same part.");
-    else box = out("none", "Result", "Number absent from the demo list", j.near && j.near.length ? "<strong>Similar number: check</strong><br>" + j.near.map(fmt).join("<br>") + "<br>Check with PD." : "No exact or similar number.");
-    return box + (j.reference ? row("Reference", j.reference) : "");
+    if (j.kind === "in_stock") box = out("ok", "check", "Result", "In stock", j.matches.map(fmt).join("<br>"));
+    else if (j.kind === "maker_differs") box = out("need", "alert", "Result", "MPN found, maker differs", j.matches.map(fmt).join("<br>") + "<br>Check the maker before treating it as the same part.");
+    else if (j.near && j.near.length) box = out("need", "search", "Result", "similar number — check", j.near.map(fmt).join("<br>") + "<br>Check with PD.");
+    else box = out("nf", "nf", "Result", "Not in the list", "No exact or similar number in Thal’s terminal list.");
+    return box + (j.reference ? `<p class="cap">Reference <span class="mono">${esc(j.reference)}</span></p>` : "");
   }
+  function elapsed(a, b){ const s = Math.max(0, Math.round(((b || Date.now()) - a) / 1000)), m = Math.floor(s / 60); return (m ? m + " min " : "") + (s % 60) + " s"; }
 
-  /* ---------- navigation and actions ---------- */
+  /* ---------- navigation ---------- */
   function go(to){ if (S.screen !== to) history.push(S.screen); S.screen = to; render(); }
-  const TERMINAL = {home:1, Z:1, W:1};
-
   async function decide(action, extra){
     const c = S.c;
-    try {
-      const r = await api("/api/decision", {method:"POST", headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({check_reference:c.res.reference, action, terminal_id:(c.chosen && c.chosen.terminal_id) || null, ...extra})});
-      c.decisionRef = r.reference;
-      c.message = r.message;
-    } catch(e) { alertBox("Could not log the decision: " + e.message); return false; }
-    c.end = Date.now(); history = []; S.screen = "Z"; render(); return true;
+    if (!canDecide() || c.saving) return;
+    c.saving = true;
+    try { const r = await api("/api/decision", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({check_reference: c.res.reference, action, terminal_id: (c.chosen && c.chosen.terminal_id) || null, ...extra})});
+      c.decisionRef = r.reference; c.message = r.message; }
+    catch(e) { c.saving = false; toast("Not saved: " + e.message); return; }
+    c.end = Date.now(); history = []; if (c === S.c && S.account) { S.screen = "Z"; render(); }
   }
-  function alertBox(msg){ const m = document.getElementById("main"); m.insertAdjacentHTML("afterbegin", out("none", "Error", "Not saved", esc(msg))); m.scrollTop = 0; }
-
+  function toast(t){
+    S.toast = t;
+    render();
+    S.toast = "";
+    const message = app.querySelector(".toast");
+    if (message) setTimeout(() => message.remove(), 2600);
+  }
+  const NAVMAP = {ov: "ov", A: "startCase", M1: "startMpn", L1: "startLib", home: "home"};
   const actions = {
-    logout: async () => {
-      try { await api("/api/logout", {method:"POST"}); location.replace("/"); }
-      catch(e) { alertBox("Logout failed. Try again."); }
-    },
+    logout: async () => { try { await api("/api/logout",{method:"POST"}); location.replace("/"); } catch(e) { toast("Logout failed. Try again."); } },
+    ov: () => { history = []; S.screen = "ov"; loadHealth().then(render); },
     home: () => { history = []; S.screen = "home"; loadHealth().then(render); },
-    startCase: () => { S.c = freshCase(); history = ["home"]; S.screen = "A"; render(); },
-    startCaseKeep: () => { const st = S.c ? S.c.start : Date.now(); S.c = freshCase(); S.c.start = st; history = ["home"]; S.screen = "A"; render(); },
-    shoot: () => { cam.value = ""; cam.click(); },
-    pick: () => { gal.value = ""; gal.click(); },
-    search: async () => {
-      history = ["home", "A"]; S.screen = "W"; render();
-      const fd = new FormData(); fd.append("photo", S.c.file);
-      try { S.c.res = await api("/api/identify", {method:"POST", body:fd}); S.screen = "G"; }
-      catch(e) { S.c.err = e.message; S.screen = e.status === 422 ? "RETAKE" : "ERR"; }
+    startCase: () => { releasePhoto(); S.c = freshCase(); history = ["ov"]; S.screen = "A"; render(); },
+    startCaseKeep: () => { const st = S.c ? S.c.start : Date.now(); releasePhoto(); S.c = freshCase(); S.c.start = st; history = ["ov"]; S.screen = "A"; render(); },
+    shoot: () => { cam.value = ""; cam.click(); }, pick: () => { gal.value = ""; gal.click(); },
+    search: async () => { history = ["ov", "A"]; S.screen = "W"; render();
+      const current = S.c, body = new FormData();
+      body.append("photo",current.file);
+      try {
+        const result = await api("/api/identify", {method:"POST",body});
+        if (S.c !== current || S.screen !== "W") return;
+        current.res = result;
+        S.ci = 0;
+        if (!result.next_view && !result.candidates.length) throw new Error("No candidates available");
+        S.screen = result.next_view ? "NV" : "G";
+      }
+      catch(e) {
+        if (S.c !== current || S.screen !== "W") return;
+        current.err = e.message;
+        S.screen = e.status === 422 ? "RETAKE" : "ERR";
+      }
       render();
     },
+    prevC: () => { S.ci = Math.max(0, S.ci - 1); render(); }, nextC: () => { S.ci = Math.min(S.c.res.candidates.length - 1, S.ci + 1); render(); },
     pick0: () => choose(0), pick1: () => choose(1), pick2: () => choose(2),
-    confirm: () => {
-      const r = document.querySelector('input[name="cond"]:checked'); S.c.condition = r ? r.value : "Not recorded";
-      S.c.status = "Confirmed"; decide("confirm", {condition:S.c.condition});
-    },
-
-    noMatch: () => { S.c.chosen = null; S.c.status = "No verified match"; decide("no_match", {}); },
-    reject: () => go("REJ"),
-    rejectDo: () => { S.c.chosen = null; S.c.reason = document.getElementById("rejReason").value; const n = document.getElementById("rejNote").value;
-      S.c.status = "Rejected"; decide("reject", {reason:S.c.reason + (n ? ": " + n : "")}); },
-    escalate: () => go("ESC"),
-    escalateDo: () => { S.c.chosen = null; S.c.status = "Escalated"; decide("escalate", {reason:document.getElementById("escNote").value || null}); },
-    copySap: () => {
-      const msg = document.getElementById("copyMsg"), t = S.c.chosen.sap_no;
-      try { navigator.clipboard.writeText(t).then(() => msg.textContent = "Copied " + t + ".", () => msg.textContent = "Copy is blocked here. The number is " + t + "."); }
-      catch(e) { msg.textContent = "Copy is blocked here. The number is " + t + "."; }
-    },
-    startMpn: () => { S.m = {maker:"", mpn:"", res:null}; history = ["home"]; S.screen = "M1"; render(); },
-    startLib: async () => { history = ["home"]; S.screen = "L1"; await loadTerms(); render(); },
+    confirm: () => { const r = document.querySelector('input[name="cond"]:checked'); S.c.condition = r ? r.value : "Not recorded"; S.c.status = "Confirmed"; decide("confirm", {condition: S.c.condition}); },
+    noMatch: () => { S.c.chosen = null; S.c.status = "Not found"; decide("no_match", {}); },
+    reject: () => go("REJ"), escalate: () => go("ESC"),
+    rejectDo: () => { S.c.chosen = null; S.c.reason = document.getElementById("rejReason").value; const n = document.getElementById("rejNote").value; S.c.status = "Rejected"; decide("reject", {reason: S.c.reason + (n ? ": " + n : "")}); },
+    escalateDo: () => { S.c.chosen = null; S.c.status = "Escalated"; decide("escalate", {reason: document.getElementById("escNote").value || null}); },
+    copySap: () => { const m = document.getElementById("copyMsg"), t = S.c.chosen.sap_no; try { navigator.clipboard.writeText(t).then(() => m.textContent = "Copied " + t + ".", () => m.textContent = "Copy is blocked here. The number is " + t + "."); } catch(e) { m.textContent = "Copy is blocked here. The number is " + t + "."; } },
+    startMpn: () => { S.m = {maker: "", mpn: "", res: null}; history = []; S.screen = "M1"; render(); },
+    startLib: async () => { history = []; S.screen = "L1"; await loadTerms(); render(); },
     libOpen: el => { S.lib.sel = (S.terms || []).find(t => t.terminal_id === el.dataset.tid); if (S.lib.sel) go("L2"); },
+    startLog: async () => {
+      S.log = null; S.recent = []; history = ["home"]; S.screen = "LOG";
+      if (!canDecide()) return render();
+      try { S.recent = await api("/api/log/recent"); if (S.screen === "LOG") render(); }
+      catch(e) { if (S.account) toast(e.message); }
+    },
     about: () => go("about"),
-    verifyLog: async () => {
-      const box = document.getElementById("logRes");
-      try { const j = await api("/api/log/verify"); box.innerHTML = j.ok ? out("match", "Decision log", "Intact", "Every entry links to the one before it; nothing has been changed.") : out("none", "Decision log", "Broken", "First bad entry: " + esc(j.first_bad_entry)); }
-      catch(e) { box.innerHTML = out("none", "Decision log", "Could not check", esc(e.message)); }
-    }
+    verifyLog: async () => { try { S.log = await api("/api/log/verify"); } catch(e) { if (S.account) toast("Could not check: " + e.message); return; } render(); }
   };
-  function choose(i){ const c = S.c.res.candidates[i]; if (!c) return; S.c.chosen = {...c, _i:i}; go("N"); }
+  function choose(i){ const c = S.c.res.candidates[i]; if (c) { S.c.chosen = {...c, _i: i}; go("N"); } }
 
-  function onFile(input){
-    const f = input.files && input.files[0]; if (!f) return;
-    if (S.c && S.c.url) URL.revokeObjectURL(S.c.url);
-    S.c.file = f; S.c.url = URL.createObjectURL(f); go("B");
+  /* ---------- render ---------- */
+  function navHTML(active){
+    const items = [["ov", "Overview", "grid"], ["A", "Identify", "camera"], ["M1", "Lookup", "search"], ["L1", "Library", "stack"], ["home", "More", "more"]];
+    const pill = `<nav class="pill" aria-label="Main">${items.map(([k, l, i]) => `<button type="button" data-go="${NAVMAP[k]}" class="${k === active ? "on" : ""}"${k === active ? ' aria-current="page"' : ""} aria-label="${l}">${ic(i, k === active ? 20 : 22)}<span>${l}</span></button>`).join("")}</nav>`;
+    const rail = `<aside class="rail"><div class="brand">${LOGO(32)}${WORD(26)}</div><nav aria-label="Main">${items.map(([k, l, i]) => `<button type="button" data-go="${NAVMAP[k]}" class="${k === active ? "on" : ""}"${k === active ? ' aria-current="page"' : ""}>${ic(i, 20)}${l === "More" ? "Tools and more" : l}</button>`).join("")}</nav>
+      <div class="who"><span class="cap">Signed in as</span><span class="h3">${esc(S.account.username)}</span><span class="cap">${esc(ROLE[S.account.role])}</span></div></aside>`;
+    return {pill, rail};
   }
-  cam.addEventListener("change", () => onFile(cam));
-  gal.addEventListener("change", () => onFile(gal));
-
   function render(){
+    if (!S.account) S.screen = "login";
     const s = screens[S.screen]();
-    const showBack = history.length > 0 && !TERMINAL[S.screen];
-    const backIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
-    const homeIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>';
-    app.innerHTML =
-      `<header>${showBack ? `<button type="button" class="iconbtn" data-go="__back" aria-label="Back">${backIcon}</button>`
-                          : (S.account && S.screen !== "home" ? `<button type="button" class="iconbtn" data-go="home" aria-label="Home">${homeIcon}</button>` : "")}
-        <div class="htext"><div class="node">${esc(s.node)}</div><div class="title">${esc(s.title)}</div></div>
-        <span class="pill">${esc(modePill())}</span></header>
-      <main id="main" tabindex="-1">${s.body}</main>`;
-    const m = document.getElementById("main"); m.scrollTop = 0;
-    try { m.focus({preventScroll:true}); } catch(e) {}
+    if (s.raw) { app.innerHTML = s.body; }
+    else {
+      const n = navHTML(s.nav);
+      app.innerHTML = `<div class="shell">${n.rail}<main class="view" id="main" tabindex="-1">${s.body}</main></div>${n.pill}${S.toast ? `<div class="toast" role="status">${esc(S.toast)}</div>` : ""}<div id="zoom" hidden></div>`;
+      const m = document.getElementById("main"); if (m) { if (!S.keepScroll) m.scrollTop = 0; try { m.focus({preventScroll: true}); } catch(e) {} }
+    }
     bind();
   }
-
   function bind(){
-    const login = document.getElementById("loginForm");
-    if (login) login.addEventListener("submit", async e => {
+    const form = document.getElementById("openCheck");
+    if (form) form.onsubmit = async e => {
       e.preventDefault();
-      const button = login.querySelector("button");
-      button.disabled = true;
       try {
-        S.account = await api("/api/login", {method:"POST", headers:{"Content-Type":"application/json"},
-          body: JSON.stringify(Object.fromEntries(new FormData(login)))});
-        S.screen = "home";
-        render();
-      } catch(e) {
-        login.elements.password.value = "";
-        document.getElementById("loginError").textContent = e.message;
-        button.disabled = false;
-      }
-    });
+        const res = await api("/api/log/check?reference="+encodeURIComponent(form.reference.value.trim().toUpperCase()));
+        if (!form.isConnected) return;
+        releasePhoto(); S.c = {...freshCase(),res}; S.ci = 0; go("G");
+      } catch(err) { form.querySelector("[role=alert]").textContent = err.message; }
+    };
+    const lf = document.getElementById("loginForm");
+    if (lf) lf.addEventListener("submit", async e => { e.preventDefault(); const b = lf.querySelector("button[type=submit]"); b.disabled = true;
+      try { S.account = await api("/api/login", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(Object.fromEntries(new FormData(lf)))});
+        S.loginErr = ""; S.loginNote = ""; await loadHealth(); S.screen = "ov"; render(); }
+      catch(err) { S.loginErr = err.message; render(); } });
     const mf = document.getElementById("mpnForm");
-    if (mf) mf.addEventListener("submit", async e => {
-      e.preventDefault();
-      S.m.maker = document.getElementById("mMaker").value; S.m.mpn = document.getElementById("mMpn").value;
-      if (!S.m.mpn.trim()) return;
-      const q = new URLSearchParams({mpn:S.m.mpn}); if (S.m.maker.trim()) q.set("maker", S.m.maker);
-      try { S.m.res = await api("/api/mpn?" + q); render(); }
-      catch(err) { document.getElementById("main").insertAdjacentHTML("beforeend", out("none", "Error", "Lookup failed", esc(err.message))); }
-    });
+    if (mf) mf.addEventListener("submit", async e => { e.preventDefault(); S.m.maker = document.getElementById("mMaker").value; S.m.mpn = document.getElementById("mMpn").value;
+      if (!S.m.mpn.trim()) return; const q = new URLSearchParams({mpn: S.m.mpn}); if (S.m.maker.trim()) q.set("maker", S.m.maker);
+      try { S.m.res = await api("/api/mpn?" + q); render(); } catch(err) { toast("Lookup failed: " + err.message); } });
     const lq = document.getElementById("libQ");
-    if (lq) lq.addEventListener("input", () => { S.lib.q = lq.value; const pos = lq.selectionStart; render(); const n = document.getElementById("libQ"); n.focus(); try { n.setSelectionRange(pos, pos); } catch(e) {} });
+    if (lq) lq.addEventListener("input", () => { S.lib.q = lq.value; const p = lq.selectionStart; render(); const n = document.getElementById("libQ"); n.focus(); try { n.setSelectionRange(p, p); } catch(e) {} });
   }
-
   app.addEventListener("click", e => {
     const z = e.target.closest("[data-zoom]");
-    if (z) { zoom.querySelector("img").src = z.src; zoom.querySelector("div").textContent = z.dataset.zoom; zoom.hidden = false; return; }
-    const el = e.target.closest("[data-go]");
-    if (!el || el.disabled) return;
+    if (z) {
+      const box = document.getElementById("zoom"), img = z.querySelector("img");
+      if (!img) return;
+      box.innerHTML = `<img style="max-width:95%;max-height:78%" src="${esc(img.src)}" alt=""><div>${esc(z.dataset.zoom)}</div><button class="btn sec" style="max-width:200px">Close</button>`;
+      box.hidden = false; box.onclick = () => box.hidden = true; return;
+    }
+    const el = e.target.closest("[data-go]"); if (!el || el.disabled) return;
     const to = el.getAttribute("data-go");
-    if (to === "__back") { S.screen = history.pop() || "home"; render(); return; }
+    if (to === "__back") { S.screen = history.pop() || "ov"; render(); return; }
     if (actions[to]) { actions[to](el); return; }
     if (screens[to]) go(to);
   });
-  zoom.addEventListener("click", () => { zoom.hidden = true; });
 
-  async function start(){
-    await loadHealth();
-    try { S.account = await api("/api/session"); S.screen = "home"; }
-    catch(e) { S.screen = "login"; }
-    render();
-  }
-  start();
+  (async () => { await loadHealth(); try { S.account = await api("/api/session"); S.screen = "ov"; } catch(e) { S.screen = "login"; } render(); })();
 })();
 </script>
-</body>
-</html>
+</body></html>
