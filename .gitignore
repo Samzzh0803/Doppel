@@ -77,3 +77,6 @@ docs/
 .claude/
 .githooks/
 .gitattributes
+
+# Local design handoff and screen references
+/design/
