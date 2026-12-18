@@ -311,3 +311,33 @@ def api_correction(request: Request, c: Correction):
 def api_log_verify():
     ok, bad = LOG.verify()
     return {"ok": ok, "first_bad_entry": bad}
+
+
+@app.get("/api/log/recent")
+def recent_checks() -> list[dict]:
+    """FR-9. Only the fields displayed in the five recent rows."""
+    rows = []
+    for timestamp, check, decision in LOG.checks()[:5]:
+        sap = next((c.get("sap_no") for c in check.get("candidates", [])
+                    if decision.get("action") == "confirm"
+                    and c["terminal_id"] == decision.get("terminal_id")), None)
+        rows.append({"reference": check["reference"], "time": timestamp,
+                     "action": decision.get("action"), "sap_no": sap})
+    return rows
+
+
+@app.get("/api/log/check")
+def open_check(reference: str) -> dict:
+    """FR-6. Reopen an undecided identification without logging another search."""
+    for _, check, decision in LOG.checks():
+        if check["reference"] != reference:
+            continue
+        if decision:
+            raise HTTPException(409, "This check already has a final outcome.")
+        if "enrolled_count" not in check:
+            raise HTTPException(409, "Repeat the check to obtain library coverage")
+        fields = ("terminal_id", "sap_no", "part_no", "maker", "mpn", "gender", "sealed", "plating")
+        return {"reference": reference, "enrolled_count": check["enrolled_count"],
+                "next_view": None, "candidates": [
+                    {k: c[k] for k in fields if k in c} for c in check["candidates"]]}
+    raise HTTPException(404, "Unknown identification reference")

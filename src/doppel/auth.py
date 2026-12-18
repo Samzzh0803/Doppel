@@ -19,6 +19,8 @@ ACCESS = {
     ("GET", "/api/terminals"): ROLES,
     ("GET", "/api/mpn"): ROLES,
     ("POST", "/api/identify"): ROLES,
+    ("GET", "/api/log/recent"): ("admin", "pd_engineer"),
+    ("GET", "/api/log/check"): ("pd_engineer",),
     ("GET", "/api/log/verify"): ROLES,
     ("POST", "/api/decision"): ("pd_engineer", "admin"),
     ("POST", "/api/correction"): ("admin",),

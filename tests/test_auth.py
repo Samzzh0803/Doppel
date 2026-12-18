@@ -94,3 +94,33 @@ def test_salts_and_change_invalidate_session(demo):
     new = json.loads(store.path.read_text())["user"]
     assert old["salt"] != new["salt"] and old["hash"] != new["hash"]
     assert client.get("/api/session").status_code == 401
+
+
+@pytest.mark.parametrize("role", auth.ROLES)
+def test_check_history(demo, role):
+    client, store, log = demo
+    client.post("/api/login", json=create(store, role))
+    recent = "/api/log/recent"
+    lookup = "/api/log/check?reference="
+    entry = log.append("user", {"type": "identify", "library_version": 1, "enrolled_count": 1,
+                                "candidates": [{"terminal_id": "T01", "score": 0.8, "sap_no": "1001"}]})
+    ref = entry["payload"]["reference"]
+    if role != "pd_engineer":
+        assert client.get(lookup + ref).status_code == 403
+    if role == "user":
+        assert client.get(recent).status_code == 403
+        return
+    assert client.get(recent).json() == [{"reference": ref, "time": entry["t"],
+                                          "action": None, "sap_no": None}]
+    if role == "pd_engineer":
+        assert client.get(lookup + "unknown").status_code == 404
+        assert client.get(lookup + ref).json() == {
+            "reference": ref, "enrolled_count": 1, "next_view": None,
+            "candidates": [{"terminal_id": "T01", "sap_no": "1001"}]}
+    assert client.post("/api/decision", json={"check_reference": ref, "action": "confirm",
+                                               "terminal_id": "T01"}).status_code == 200
+    if role == "pd_engineer":
+        assert client.get(lookup + ref).status_code == 409
+    assert client.get(recent).json() == [{"reference": ref, "time": entry["t"],
+                                          "action": "confirm", "sap_no": "1001"}]
+    assert log.check(ref)["candidates"][0]["score"] == 0.8

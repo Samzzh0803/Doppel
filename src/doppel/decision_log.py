@@ -45,6 +45,15 @@ class DecisionLog:
             return next((e["payload"] for e in self._entries()
                          if e["payload"]["reference"] == reference), None)
 
+    def checks(self) -> list[tuple[str, dict, dict]]:
+        """Current identification checks and their final decisions, newest check first."""
+        with _lock:
+            entries = self._entries()
+        decisions = {e["payload"]["check_reference"]: e["payload"] for e in entries
+                     if e["payload"].get("type") == "decision"}
+        return [(e["t"], p, decisions.get(p["reference"], {}))
+                for e in reversed(entries) if (p := e["payload"]).get("type") == "identify"]
+
     def _entries(self) -> list[dict]:
         return self._read(self.path)
 
