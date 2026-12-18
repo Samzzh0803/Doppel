@@ -502,18 +502,12 @@ const ic = (n, s, sw) => `<svg width="${s || 20}" height="${s || 20}" viewBox="0
             <div class="steps" style="width:100%;margin-top:6px" aria-label="How it works, five steps"><div><b></b>Photo</div><div><b></b>Crop</div><div><b></b>Compare</div><div><b></b>Decide</div><div><b></b>Log</div></div>
           </div>
         </section>
-        ${!h ? out("err", "wifi", "Server", "Server not reachable", "Check the laptop is running and the phone is on the same Wi-Fi.") : ""}
+        ${!h ? out("err", "wifi", "Server", "Server not reachable", "Check that the Doppel server is running, then try again.") : ""}
         <div class="ov-grid">
         <section id="thal" class="card pad" aria-labelledby="h-thal" style="display:flex;flex-direction:column;gap:12px">
           <div class="eyebrow">About Thal Engineering</div>
           <h2 class="h2" id="h-thal">Wiring harnesses, and the terminals inside them</h2>
-          <p class="cap">From Thal’s public Product Catalogue (May 2024):</p>
-          <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px" class="sm">
-            <li>A division of Thal Limited, part of the House of Habib group, established in 1996, starting with car air conditioners.</li>
-            <li>Three business groups: Thermal Systems, Engine Components and Electric Systems.</li>
-            <li>Technical assistance agreements with Denso, Furukawa Electric, Yazaki, Kyungshin and THN.</li>
-            <li>Makes wiring harnesses for vehicle manufacturers in Pakistan, plus appliance harnesses and battery cables. Every harness uses terminals, which is where Doppel comes in.</li>
-          </ul>
+          <p class="sm">Thal Engineering makes wiring harnesses for cars, trucks, motorcycles and appliances. Its Product Development team checks whether a terminal is already in stock before buying one for a new sample or drawing.</p>
         </section>
         <section id="how" class="card pad" aria-labelledby="h-how" style="display:flex;flex-direction:column;gap:12px">
           <div class="eyebrow">The problem Doppel solves</div>
@@ -554,10 +548,7 @@ const ic = (n, s, sw) => `<svg width="${s || 20}" height="${s || 20}" viewBox="0
             <li class="stage"><span class="dot">${ic("stack", 16)}</span><div><div class="h3">Beyond</div><div class="sm muted">Thal’s full list of about 3,000 terminals, then other part families such as connectors and housings.</div></div></li>
           </ol>
         </section>
-        <section id="team" class="card pad" aria-labelledby="h-team" style="display:flex;flex-direction:column;gap:12px">
-          <div class="eyebrow">Team</div><h2 class="h2" id="h-team">Who built it</h2>
-          <div class="rows">${row("Team", "[Team member names and roles]")}${row("Supervisor", "[Supervisor]")}${row("Thal contact", "[Thal contact, if approved]")}${row("University", "Habib University")}${row("Programme", "Kaavish [year]")}</div>
-        </section>
+        <section id="team" hidden aria-labelledby="h-team"><h2 id="h-team">Team</h2></section>
         </div>
       </div>`};
     },
@@ -571,7 +562,7 @@ const ic = (n, s, sw) => `<svg width="${s || 20}" height="${s || 20}" viewBox="0
           <span class="badge" style="width:48px;height:48px;background:var(--primary-subtle);color:var(--primary);font:700 18px/1 var(--font)">${esc(a.username[0].toUpperCase())}</span>
           <div style="flex:1;min-width:0"><div class="cap">Signed in as</div><div class="h3">${esc(a.username)}</div></div><span class="chip plain">${esc(ROLE[a.role])}</span>
         </div>
-        ${!h ? out("err", "wifi", "Server", "Server not reachable", "Check the laptop is running and the phone is on the same Wi-Fi.") : ""}
+        ${!h ? out("err", "wifi", "Server", "Server not reachable", "Check that the Doppel server is running, then try again.") : ""}
         ${h && !h.index_loaded ? out("need", "alert", "Setup", "No library index yet", "Run scripts/embed_photos.py and scripts/build_index.py on the laptop.") : ""}
         ${h && h.mode === "advisory" ? note("Advisory mode: Doppel ranks the options for review. A PD engineer decides every answer.") : ""}
         <div class="eyebrow" style="margin-top:4px">Tools</div>
@@ -603,7 +594,7 @@ const ic = (n, s, sw) => `<svg width="${s || 20}" height="${s || 20}" viewBox="0
         <div class="out cand"><span class="ic">${ic("camera", 20, 2.2)}</span><div><div class="lab">Capture guide</div><div class="sub" style="margin-top:2px;font-size:15px;line-height:22px">Hold the phone about 30 cm above the mat, straight down, 2x zoom. Keep all four black squares in view.</div></div></div>
         ${B("Take photo", "shoot", "", "camera")}
         ${B("Choose from gallery", "pick", "sec", "image")}
-        <p class="cap" style="text-align:center">The photo goes only to the Doppel server on this network.</p>
+        <p class="cap" style="text-align:center">The photo is sent to the Doppel server on the team laptop.</p>
       </div>`}),
 
     B: () => ({nav: "A", body:
@@ -810,7 +801,7 @@ const ic = (n, s, sw) => `<svg width="${s || 20}" height="${s || 20}" viewBox="0
       `${bar("More", "About Doppel")}
       <div class="col narrow">
         <div class="card pad" style="display:flex;align-items:center;gap:12px">${LOGO(48)}<div><div style="display:flex;align-items:baseline;gap:8px">${WORD(28)}</div><div class="cap">Vision-based terminal identification for inventory reuse at Thal Engineering.</div></div></div>
-        <div class="card pad" style="padding-top:4px;padding-bottom:4px"><div class="rows">${row("App version", dash(h?.library_version))}${row("Model", "DINOv3 ViT-S/16")}${row("Library version", h ? h.library_version : "—")}${row("Terminals in library", h ? h.terminals_in_index : "—")}${row("Mode", h ? (h.index_loaded ? "Advisory" : "No library") : "Offline")}${row("Server", h ? "Connected" : "Not reachable")}</div></div>
+        <div class="card pad" style="padding-top:4px;padding-bottom:4px"><div class="rows">${row("Model", "DINOv3 ViT-S/16")}${row("Library version", dash(h?.library_version))}${row("Terminals in library", h ? h.terminals_in_index : "—")}${row("Mode", h ? (h.index_loaded ? "Advisory" : "No library") : "Offline")}${row("Server", h ? "Connected" : "Not reachable")}</div></div>
         <div class="out cand"><span class="ic">${ic("info", 20, 2.2)}</span><div><div class="lab">Built with DINOv3</div><div class="sub">Image model from Meta. Doppel never connects to or changes SAP, and never says two parts are interchangeable.</div></div></div>
         <p class="sm" style="text-align:center;font-weight:600">Habib University × Thal Engineering</p>
         ${B("Log out", "logout", "sec", "logout")}
@@ -861,7 +852,14 @@ const ic = (n, s, sw) => `<svg width="${s || 20}" height="${s || 20}" viewBox="0
     logout: async () => { try { await api("/api/logout",{method:"POST"}); location.replace("/"); } catch(e) { toast("Logout failed. Try again."); } },
     ov: () => { history = []; S.screen = "ov"; loadHealth().then(render); },
     home: () => { history = []; S.screen = "home"; loadHealth().then(render); },
-    startCase: () => { releasePhoto(); S.c = freshCase(); history = ["ov"]; S.screen = "A"; render(); },
+    startCase: () => {
+      if (!S.health?.index_loaded) return go("home");
+      releasePhoto();
+      S.c = freshCase();
+      history = ["ov"];
+      S.screen = "A";
+      render();
+    },
     startCaseKeep: () => { const st = S.c ? S.c.start : Date.now(); releasePhoto(); S.c = freshCase(); S.c.start = st; history = ["ov"]; S.screen = "A"; render(); },
     shoot: () => { cam.value = ""; cam.click(); }, pick: () => { gal.value = ""; gal.click(); },
     search: async () => { history = ["ov", "A"]; S.screen = "W"; render();

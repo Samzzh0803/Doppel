@@ -338,6 +338,8 @@ def open_check(reference: str) -> dict:
             raise HTTPException(409, "This check already has a final outcome.")
         if "enrolled_count" not in check:
             raise HTTPException(409, "Repeat the check to obtain library coverage")
+        if not check.get("candidates"):
+            raise HTTPException(409, "No candidates available. Repeat the photo check.")
         fields = ("terminal_id", "sap_no", "part_no", "maker", "mpn", "gender",
                   "sealed", "plating", "local_or_imported")
         return {"reference": reference, "enrolled_count": check["enrolled_count"],

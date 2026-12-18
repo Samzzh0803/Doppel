@@ -136,3 +136,21 @@ def test_recent_photo_checks_are_bounded_and_newest_first(demo):
     response = client.get("/api/log/recent")
     assert response.headers["cache-control"] == "no-store"
     assert [row["reference"] for row in response.json()] == list(reversed(refs[-5:]))
+
+
+def test_reopen_without_candidates(demo):
+    client, store, log = demo
+    client.post("/api/login", json=create(store, "pd_engineer"))
+    check = log.append("user", {"type": "identify", "enrolled_count": 1, "candidates": []})
+    response = client.get("/api/log/check", params={"reference": check["payload"]["reference"]})
+    assert response.status_code == 409
+    assert "Repeat the photo check" in response.json()["detail"]
+
+
+def test_public_page_copy(demo):
+    client, _, _ = demo
+    page = client.get("/").text
+    assert "The photo is sent to the Doppel server on the team laptop." in page
+    assert "Check that the Doppel server is running, then try again." in page
+    for stale in ("same Wi-Fi", "on this network", "[Team member", "Kaavish [year]", "1996"):
+        assert stale not in page
